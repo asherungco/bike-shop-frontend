@@ -1229,8 +1229,6 @@ function StaffDashboard({ currentUser }) {
 
                         <div className="mt-4 text-sm text-slate-500">
                           Payment: <span className="font-semibold capitalize text-slate-700">{order.payments?.[0]?.status || "Not started"}</span>
-                  {order.payments?.some((payment) => payment.refund_status === "pending") && <span className="ml-2 font-bold text-amber-700">Refund pending</span>}
-                  {order.payments?.some((payment) => payment.refund_status === "refunded") && <span className="ml-2 font-bold text-green-700">Refund completed</span>}
                           {order.payments?.some((payment) => payment.refund_status === "pending") && (
                             <span className="ml-2 font-bold text-amber-700">Refund pending</span>
                           )}
@@ -2785,7 +2783,11 @@ function MyOrdersPage() {
                   {order.fulfillment_type === "delivery" && order.shipping_address && (
                     <p>Delivery to: <span className="font-semibold text-slate-700">{order.shipping_address}, {order.shipping_city}</span></p>
                   )}
-                  <p>Payment: <span className="font-semibold capitalize text-slate-700">{order.payments?.[0]?.status || "Not started"}</span></p>
+                  <p>
+                    Payment: <span className="font-semibold capitalize text-slate-700">{order.payments?.[0]?.status || "Not started"}</span>
+                    {order.payments?.some((payment) => payment.refund_status === "pending") && <span className="ml-2 font-bold text-amber-700">Refund pending</span>}
+                    {order.payments?.some((payment) => payment.refund_status === "refunded") && <span className="ml-2 font-bold text-green-700">Refund completed</span>}
+                  </p>
                 </div>
                 <div className="text-right">
                   <p className="text-xs text-slate-500">Order Total</p>
