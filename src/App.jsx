@@ -568,6 +568,17 @@ function App() {
             />
 
             <Route
+              path="/my-orders"
+              element={
+                currentUser?.role === "customer" ? (
+                  <MyOrdersPage />
+                ) : (
+                  <Navigate to={currentUser ? "/dashboard" : "/login"} replace />
+                )
+              }
+            />
+
+            <Route
               path="/checkout"
               element={
                 currentUser?.role === "customer" ? (
@@ -1476,6 +1487,9 @@ const navLinks = [
   { name: "Home", path: "/" },
   { name: "Shop", path: "/shop" },
   { name: "Services", path: "/services" },
+  ...(currentUser?.role === "customer"
+    ? [{ name: "My Orders", path: "/my-orders" }]
+    : []),
   ...(currentUser &&
   ["admin", "employee", "mechanic"].includes(currentUser.role)
     ? [{ name: "Dashboard", path: "/dashboard" }]
@@ -2177,6 +2191,152 @@ function CartPage({ cart, cartLoading, cartError, updateQuantity, removeFromCart
               Proceed to Checkout
             </Link>
           </div>
+        </div>
+      )}
+    </main>
+  );
+}
+
+function MyOrdersPage() {
+  const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [updatingOrder, setUpdatingOrder] = useState("");
+
+  async function loadOrders() {
+    try {
+      setLoading(true);
+      setError("");
+      const result = await apiRequest("/orders?limit=100");
+      setOrders(result.data || []);
+    } catch (err) {
+      setError(err.message || "Unable to load your orders.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadOrders();
+  }, []);
+
+  async function cancelOrder(order) {
+    if (!window.confirm("Are you sure you want to cancel this order?")) return;
+
+    try {
+      setUpdatingOrder(order.id);
+      await apiRequest(`/orders/${order.id}/cancel`, { method: "POST" });
+      window.alert("Your order has been cancelled.");
+      await loadOrders();
+    } catch (err) {
+      window.alert(err.message || "Unable to cancel this order.");
+      await loadOrders();
+    } finally {
+      setUpdatingOrder("");
+    }
+  }
+
+  function getStatusLabel(order) {
+    if (order.status === "ready") {
+      return order.fulfillment_type === "delivery" ? "Out for Delivery" : "Ready for Pickup";
+    }
+    if (order.status === "pending_payment") return "Pending Payment";
+    if (order.status === "expired") return "Payment Expired";
+    if (order.status === "cancelled" && order.payments?.some((payment) => payment.status === "failed")) {
+      return "Payment Failed";
+    }
+    return String(order.status || "unknown").replaceAll("_", " ");
+  }
+
+  function getStatusColor(status) {
+    if (status === "paid" || status === "completed") return "bg-green-100 text-green-800";
+    if (status === "processing" || status === "ready") return "bg-blue-100 text-blue-800";
+    if (status === "cancelled" || status === "expired") return "bg-red-100 text-red-700";
+    return "bg-amber-100 text-amber-800";
+  }
+
+  return (
+    <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-12 lg:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-sm font-bold uppercase tracking-widest text-green-700">Your account</p>
+          <h1 className="mt-2 text-4xl font-black">My Orders</h1>
+          <p className="mt-2 text-slate-500">Track your purchases and manage eligible cancellations.</p>
+        </div>
+        <button
+          onClick={loadOrders}
+          disabled={loading}
+          className="rounded-full border border-slate-200 px-5 py-3 text-sm font-bold hover:bg-slate-50 disabled:opacity-50"
+        >
+          {loading ? "Refreshing..." : "Refresh Orders"}
+        </button>
+      </div>
+
+      {loading ? (
+        <p className="py-20 text-center text-slate-500">Loading your orders...</p>
+      ) : error ? (
+        <div className="mt-8 rounded-xl border border-red-200 bg-red-50 p-5 text-red-700">
+          {error}
+          <button onClick={loadOrders} className="ml-3 font-bold underline">Try again</button>
+        </div>
+      ) : orders.length === 0 ? (
+        <div className="py-24 text-center">
+          <ShoppingBag size={55} className="mx-auto text-slate-300" />
+          <h2 className="mt-5 text-2xl font-bold">No orders yet</h2>
+          <p className="mt-2 text-slate-500">Your purchases will appear here.</p>
+          <Link to="/shop" className="mt-6 inline-flex rounded-full bg-green-700 px-7 py-3 font-bold text-white">Start Shopping</Link>
+        </div>
+      ) : (
+        <div className="mt-8 space-y-5">
+          {orders.map((order) => (
+            <article key={order.id} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Order</p>
+                  <h2 className="mt-1 break-all text-lg font-black">{order.order_number || order.id}</h2>
+                  <p className="mt-1 text-sm text-slate-500">{new Date(order.created_at).toLocaleString()}</p>
+                </div>
+                <span className={`rounded-full px-4 py-2 text-sm font-bold capitalize ${getStatusColor(order.status)}`}>
+                  {getStatusLabel(order)}
+                </span>
+              </div>
+
+              <div className="mt-5 divide-y divide-slate-100 border-y border-slate-100">
+                {(order.order_items || []).map((item) => (
+                  <div key={item.id} className="flex justify-between gap-4 py-3 text-sm">
+                    <div>
+                      <p className="font-semibold">{item.product_name}</p>
+                      <p className="text-slate-500">Qty: {item.quantity}</p>
+                    </div>
+                    <p className="font-bold">{formatPrice(Number(item.unit_price_centavos || 0) * Number(item.quantity || 0))}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1 text-sm text-slate-500">
+                  <p>Method: <span className="font-semibold capitalize text-slate-700">{String(order.fulfillment_type || "").replaceAll("_", " ")}</span></p>
+                  {order.fulfillment_type === "delivery" && order.shipping_address && (
+                    <p>Delivery to: <span className="font-semibold text-slate-700">{order.shipping_address}, {order.shipping_city}</span></p>
+                  )}
+                  <p>Payment: <span className="font-semibold capitalize text-slate-700">{order.payments?.[0]?.status || "Not started"}</span></p>
+                </div>
+                <div className="text-right">
+                  <p className="text-xs text-slate-500">Order Total</p>
+                  <p className="text-2xl font-black text-green-700">{formatPrice(order.total_centavos)}</p>
+                  {order.status === "paid" && (
+                    <button
+                      onClick={() => cancelOrder(order)}
+                      disabled={updatingOrder === order.id}
+                      className="mt-3 rounded-full border border-red-200 px-4 py-2 text-sm font-bold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      {updatingOrder === order.id ? "Cancelling..." : "Cancel Order"}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </article>
+          ))}
         </div>
       )}
     </main>
