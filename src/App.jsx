@@ -2303,6 +2303,85 @@ function ShopPage({ products, categories, addToCart, currentUser }) {
   );
 }
 
+function ProductCard({ product, addToCart, currentUser }) {
+  return (
+    <article className="group overflow-hidden rounded-2xl border border-slate-200 bg-white transition-all duration-300 hover:-translate-y-1 hover:border-green-200 hover:shadow-xl">
+      <Link
+        to={`/product/${product.id}`}
+        className="relative flex h-60 items-center justify-center overflow-hidden bg-slate-50 p-5"
+      >
+        <span
+          className={`absolute left-4 top-4 z-10 rounded-full px-3 py-1.5 text-[10px] font-bold uppercase text-white ${
+            product.stock_qty > 0 ? "bg-green-700" : "bg-red-600"
+          }`}
+        >
+          {product.stock_qty > 0 ? "In Stock" : "Out of Stock"}
+        </span>
+
+        {product.image_url ? (
+          <img
+            src={product.image_url}
+            alt={product.name}
+            className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
+          />
+        ) : (
+          <span className="text-8xl">
+            {product.kind === "bike" ? "🚵" : "⚙️"}
+          </span>
+        )}
+      </Link>
+
+      <div className="p-5">
+        <p className="text-xs font-bold uppercase tracking-wider text-green-700">
+          {product.category}
+        </p>
+
+        <Link to={`/product/${product.id}`}>
+          <h3 className="mt-2 min-h-14 text-lg font-bold leading-snug text-slate-900 transition-colors group-hover:text-green-700">
+            {product.name}
+          </h3>
+        </Link>
+
+        <p className="mt-2 line-clamp-2 min-h-10 text-sm leading-relaxed text-slate-500">
+          {product.description || "Quality bike shop product."}
+        </p>
+
+        <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
+          <div>
+            <p className="text-xs text-slate-400">Price</p>
+            <span className="text-lg font-black text-green-700">
+              {formatPrice(product.price_centavos)}
+            </span>
+          </div>
+
+          {currentUser?.role === "customer" ? (
+            <button
+              disabled={product.stock_qty <= 0}
+              onClick={() => addToCart?.(product)}
+              className="flex items-center gap-2 rounded-full bg-slate-900 px-4 py-3 text-sm font-bold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+              aria-label={`Add ${product.name} to cart`}
+            >
+              <ShoppingBag size={17} />
+              <span>Add</span>
+            </button>
+          ) : currentUser ? (
+            <span className="text-xs font-semibold text-slate-400">Customer account required</span>
+          ) : (
+            <Link
+              to="/login"
+              className="flex items-center gap-2 rounded-full border border-green-700 bg-green-50 px-4 py-3 text-sm font-bold text-green-700 transition hover:bg-green-700 hover:text-white"
+            >
+              <ShoppingBag size={17} />
+              <span>Log in to add</span>
+            </Link>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+
 function ProductPage({ products, addToCart, currentUser }) {
   const { id } = useParams();
   const navigate = useNavigate();
