@@ -2701,6 +2701,22 @@ function MyOrdersPage() {
                 ))}
               </div>
 
+              {(order.order_status_history || []).length > 0 && (
+                <div className="mt-5 rounded-xl bg-slate-50 p-4">
+                  <p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">Order Updates</p>
+                  <div className="space-y-2">
+                    {[...(order.order_status_history || [])]
+                      .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+                      .map((entry) => (
+                        <div key={entry.id} className="flex flex-wrap justify-between gap-2 text-sm">
+                          <span className="font-semibold capitalize">{String(entry.to_status).replaceAll("_", " ")}</span>
+                          <span className="text-slate-500">{new Date(entry.created_at).toLocaleString()}</span>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
+
               <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
                 <div className="space-y-1 text-sm text-slate-500">
                   <p>Method: <span className="font-semibold capitalize text-slate-700">{String(order.fulfillment_type || "").replaceAll("_", " ")}</span></p>
@@ -3172,6 +3188,22 @@ function MyRepairsPage() {
                   <span className={`rounded-full px-4 py-2 text-sm font-bold ${booking.payment_status === "paid" ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"}`}>
                     {booking.payment_status === "paid" ? "Paid" : "Pay at Shop"}
                   </span>
+                </div>
+              )}
+
+              {(booking.booking_status_history || []).length > 0 && (
+                <div className="mt-5 rounded-xl bg-slate-50 p-4">
+                  <p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">Repair Updates</p>
+                  <div className="space-y-2">
+                    {[...(booking.booking_status_history || [])]
+                      .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+                      .map((entry) => (
+                        <div key={entry.id} className="flex flex-wrap justify-between gap-2 text-sm">
+                          <span className="font-semibold capitalize">{String(entry.to_status).replaceAll("_", " ")}</span>
+                          <span className="text-slate-500">{new Date(entry.created_at).toLocaleString()}</span>
+                        </div>
+                      ))}
+                  </div>
                 </div>
               )}
 
