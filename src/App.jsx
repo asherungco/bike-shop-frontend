@@ -1152,10 +1152,22 @@ function StaffDashboard({ currentUser }) {
                             <p className="mt-1 text-sm text-slate-500">
                               Placed: {formatDate(order.created_at)}
                             </p>
+                            <p className="mt-1 text-sm text-slate-500">
+                              {order.sales_channel === "pos" ? "POS Sale" : "Online Order"} · {order.fulfillment_type === "delivery" ? "Delivery" : "Store Pickup"}
+                            </p>
+                            {order.fulfillment_type === "delivery" && (
+                              <div className="mt-2 text-sm text-slate-600">
+                                <p>{order.shipping_name || order.users?.full_name}</p>
+                                <p>{order.shipping_phone}</p>
+                                <p>{order.shipping_address}, {order.shipping_city}</p>
+                              </div>
+                            )}
                           </div>
 
                           <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-bold capitalize">
-                            {order.status.replaceAll("_", " ")}
+                            {order.status === "ready"
+                              ? order.fulfillment_type === "delivery" ? "Out for Delivery" : "Ready for Pickup"
+                              : order.status.replaceAll("_", " ")}
                           </span>
                         </div>
 
