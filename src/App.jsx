@@ -1575,16 +1575,18 @@ const navLinks = [
               </Link>
             ))}
 
-            {currentUser?.role === "customer" ? (
+            {currentUser ? (
               <>
-                <Link
-                  to="/cart"
-                  onClick={() => setMobileMenu(false)}
-                  className="flex items-center gap-2 text-slate-700"
-                >
-                  <ShoppingBag size={18} />
-                  Shopping Cart ({cartCount})
-                </Link>
+                {currentUser.role === "customer" && (
+                  <Link
+                    to="/cart"
+                    onClick={() => setMobileMenu(false)}
+                    className="flex items-center gap-2 text-slate-700"
+                  >
+                    <ShoppingBag size={18} />
+                    Shopping Cart ({cartCount})
+                  </Link>
+                )}
 
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-slate-700">
