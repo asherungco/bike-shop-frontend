@@ -2792,7 +2792,7 @@ function MyOrdersPage() {
                 <div className="text-right">
                   <p className="text-xs text-slate-500">Order Total</p>
                   <p className="text-2xl font-black text-green-700">{formatPrice(order.total_centavos)}</p>
-                  {order.status === "paid" && (
+                  {order.status === "paid" && order.sales_channel === "online" && (
                     <button
                       onClick={() => cancelOrder(order)}
                       disabled={updatingOrder === order.id}
