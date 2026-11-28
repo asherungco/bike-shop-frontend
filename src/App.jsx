@@ -649,6 +649,7 @@ function App() {
 
 
 function StaffDashboard({ currentUser }) {
+  const [activeSection, setActiveSection] = useState("overview");
   const [orders, setOrders] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [inventory, setInventory] = useState([]);
@@ -1073,6 +1074,21 @@ function StaffDashboard({ currentUser }) {
           </button>
         </div>
 
+        <nav className="mt-8 flex flex-wrap gap-2 rounded-2xl bg-white p-3 shadow-sm" aria-label="Staff dashboard sections">
+          {[
+            { id: "overview", label: "Overview" },
+            { id: "orders", label: "Customer Orders" },
+            { id: "pos", label: "Point of Sale" },
+            { id: "repairs", label: "Repair Bookings" },
+            { id: "inventory", label: "Inventory" },
+            { id: "customers", label: "Customers" },
+          ].map((item) => (
+            <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} className={`rounded-xl px-4 py-3 text-sm font-bold transition ${activeSection === item.id ? "bg-green-700 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}>
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
         {loading ? (
           <p className="mt-10 text-slate-500">
             Loading dashboard...
@@ -1090,7 +1106,8 @@ function StaffDashboard({ currentUser }) {
         ) : (
           <>
             {/* DASHBOARD SUMMARY */}
-            <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {activeSection === "overview" && (
+              <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-xl bg-white p-6 shadow-sm">
                 <p className="text-sm text-slate-500">Total Orders</p>
                 <p className="mt-2 text-3xl font-black">
@@ -1119,7 +1136,11 @@ function StaffDashboard({ currentUser }) {
                 </p>
               </div>
             </div>
+            )}
 
+
+
+            {activeSection === "orders" && (
             {/* CUSTOMER ORDERS */}
             <section className="mt-10 rounded-2xl bg-white p-6 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1291,7 +1312,11 @@ function StaffDashboard({ currentUser }) {
                 </div>
               )}
             </section>
+            )}
 
+
+
+            {activeSection === "pos" && (
             {/* POINT OF SALE */}
             <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
               <div>
@@ -1364,7 +1389,11 @@ function StaffDashboard({ currentUser }) {
               </div>
               {!customers.length && <p className="mt-3 text-sm text-amber-700">No registered customer accounts are available for POS sales.</p>}
             </section>
+            )}
 
+
+
+            {activeSection === "repairs" && (
             {/* REPAIR BOOKINGS */}
             <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1504,7 +1533,11 @@ function StaffDashboard({ currentUser }) {
                 </div>
               )}
             </section>
+            )}
 
+
+
+            {activeSection === "inventory" && (
             {/* INVENTORY */}
             <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
               <h2 className="text-2xl font-bold text-slate-900">
@@ -1622,6 +1655,22 @@ function StaffDashboard({ currentUser }) {
                 </div>
               )}
             </section>
+            )}
+
+
+            {activeSection === "customers" && (
+              <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div><h2 className="text-2xl font-bold text-slate-900">Customers</h2><p className="mt-1 text-sm text-slate-500">Customer accounts and contact information.</p></div>
+                  <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-bold">{customers.length} customers</span>
+                </div>
+                {customers.length === 0 ? <p className="py-10 text-center text-slate-500">No customers found.</p> : (
+                  <div className="mt-6 overflow-x-auto"><table className="w-full text-left"><thead><tr className="border-b text-sm text-slate-500"><th className="p-3">Name</th><th className="p-3">Email</th><th className="p-3">Phone</th></tr></thead><tbody>
+                    {customers.map((customer) => <tr key={customer.id} className="border-b last:border-0"><td className="p-3 font-semibold">{customer.full_name || customer.name || "—"}</td><td className="p-3 text-slate-600">{customer.email || "—"}</td><td className="p-3 text-slate-600">{customer.phone || customer.phone_number || "—"}</td></tr>)}
+                  </tbody></table></div>
+                )}
+              </section>
+            )}
           </>
         )}
       </div>
