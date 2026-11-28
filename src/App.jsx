@@ -798,6 +798,38 @@ function StaffDashboard({ currentUser }) {
     }
   }
 
+  async function editAdminProduct(product) {
+    const name = window.prompt("Product name:", product.name);
+    if (name === null) return;
+    const priceInput = window.prompt("Price in PHP:", (Number(product.price_centavos || 0) / 100).toFixed(2));
+    if (priceInput === null) return;
+    const price = Number(priceInput);
+    if (!name.trim() || !Number.isFinite(price) || price < 0) {
+      window.alert("Enter a valid product name and price.");
+      return;
+    }
+    const description = window.prompt("Product description:", product.description || "");
+    if (description === null) return;
+
+    try {
+      setAdminSaving(true);
+      await apiRequest(`/products/${product.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: name.trim(),
+          price_centavos: Math.round(price * 100),
+          description,
+        }),
+      });
+      window.alert("Product updated.");
+      await loadDashboard();
+    } catch (err) {
+      window.alert(err.message || "Unable to update product.");
+    } finally {
+      setAdminSaving(false);
+    }
+  }
+
   async function deactivateAdminProduct(product) {
     if (!window.confirm(`Deactivate ${product.name}? It will no longer appear in the customer shop.`)) return;
     try {
@@ -1521,9 +1553,12 @@ function StaffDashboard({ currentUser }) {
                           </td>
                           {currentUser.role === "admin" && (
                             <td className="p-3">
-                              {product.is_active && (
-                                <button onClick={() => deactivateAdminProduct(product)} disabled={adminSaving} className="text-sm font-bold text-red-600 hover:underline disabled:opacity-50">Deactivate</button>
-                              )}
+                              <div className="flex gap-3">
+                                <button onClick={() => editAdminProduct(product)} disabled={adminSaving} className="text-sm font-bold text-blue-700 hover:underline disabled:opacity-50">Edit</button>
+                                {product.is_active && (
+                                  <button onClick={() => deactivateAdminProduct(product)} disabled={adminSaving} className="text-sm font-bold text-red-600 hover:underline disabled:opacity-50">Deactivate</button>
+                                )}
+                              </div>
                             </td>
                           )}
                         </tr>
