@@ -1105,7 +1105,6 @@ function StaffDashboard({ currentUser }) {
           </div>
         ) : (
           <>
-            {/* DASHBOARD SUMMARY */}
             {activeSection === "overview" && (
               <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-xl bg-white p-6 shadow-sm">
@@ -1141,7 +1140,6 @@ function StaffDashboard({ currentUser }) {
 
 
             {activeSection === "orders" && (
-            {/* CUSTOMER ORDERS */}
             <section className="mt-10 rounded-2xl bg-white p-6 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -1317,7 +1315,6 @@ function StaffDashboard({ currentUser }) {
 
 
             {activeSection === "pos" && (
-            {/* POINT OF SALE */}
             <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
               <div>
                 <h2 className="text-2xl font-bold text-slate-900">Point of Sale</h2>
@@ -1394,7 +1391,6 @@ function StaffDashboard({ currentUser }) {
 
 
             {activeSection === "repairs" && (
-            {/* REPAIR BOOKINGS */}
             <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -1538,7 +1534,6 @@ function StaffDashboard({ currentUser }) {
 
 
             {activeSection === "inventory" && (
-            {/* INVENTORY */}
             <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
               <h2 className="text-2xl font-bold text-slate-900">
                 Inventory
