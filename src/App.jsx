@@ -604,7 +604,7 @@ function App() {
               path="/checkout"
               element={
                 currentUser?.role === "customer" ? (
-                  <CheckoutPage cart={cart} currentUser={currentUser} />
+                  <CheckoutPage cart={cart} currentUser={currentUser} onCheckoutStarted={setCartLocked} />
                 ) : (
                   <Navigate to={currentUser ? "/dashboard" : "/login"} replace />
                 )
@@ -2696,7 +2696,7 @@ function MyOrdersPage() {
   );
 }
 
-function CheckoutPage({ cart, currentUser }) {
+function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
   const navigate = useNavigate();
   const [fulfillmentType, setFulfillmentType] = useState("store_pickup");
   const [shippingName, setShippingName] = useState(currentUser?.full_name || "");
@@ -2752,6 +2752,7 @@ function CheckoutPage({ cart, currentUser }) {
         setOrderId(activeOrderId);
       }
 
+      onCheckoutStarted(true);
       const paymentResponse = await apiRequest(
         `/payments/orders/${activeOrderId}/checkout`,
         { method: "POST" }
