@@ -256,6 +256,7 @@ function App() {
   const [cart, setCart] = useState([]);
   const [cartLoading, setCartLoading] = useState(false);
   const [cartError, setCartError] = useState("");
+  const [cartLocked, setCartLocked] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -321,6 +322,7 @@ function App() {
     if (!currentUser || currentUser.role !== "customer") {
       setCart([]);
       setCartError("");
+      setCartLocked(false);
       setCartLoading(false);
       return () => {
         active = false;
@@ -341,6 +343,7 @@ function App() {
             quantity: item.quantity,
           }))
         );
+        setCartLocked(Boolean(result.data?.cart_locked));
       })
       .catch((err) => {
         if (!active) return;
@@ -358,6 +361,10 @@ function App() {
   async function addToCart(product) {
     if (!currentUser || currentUser.role !== "customer") {
       window.alert("Please sign in with a customer account to add products to your cart.");
+      return;
+    }
+    if (cartLocked) {
+      window.alert("Your cart is locked while a payment is pending.");
       return;
     }
 
@@ -385,6 +392,7 @@ function App() {
           quantity: item.quantity,
         }))
       );
+      setCartLocked(Boolean(result.data?.cart_locked));
       setCartError("");
     } catch (err) {
       window.alert(err.message || "Unable to add this product to your cart.");
@@ -410,6 +418,7 @@ function App() {
             quantity: cartItem.quantity,
           }))
         );
+        setCartLocked(Boolean(result.data?.cart_locked));
         return;
       }
 
@@ -430,6 +439,7 @@ function App() {
           quantity: cartItem.quantity,
         }))
       );
+      setCartLocked(Boolean(result.data?.cart_locked));
     } catch (err) {
       window.alert(err.message || "Unable to update your cart.");
     }
@@ -558,6 +568,7 @@ function App() {
                     cart={cart}
                     cartLoading={cartLoading}
                     cartError={cartError}
+                    cartLocked={cartLocked}
                     updateQuantity={updateQuantity}
                     removeFromCart={removeFromCart}
                   />
@@ -604,7 +615,7 @@ function App() {
               path="/payment/result"
               element={
                 currentUser?.role === "customer" ? (
-                  <PaymentResultPage onPaymentConfirmed={setCart} />
+                  <PaymentResultPage onPaymentConfirmed={setCart} onPaymentUnlocked={setCartLocked} />
                 ) : (
                   <Navigate to={currentUser ? "/dashboard" : "/login"} replace />
                 )
@@ -2404,7 +2415,7 @@ function ProductPage({ products, addToCart }) {
   );
 }
 
-function CartPage({ cart, cartLoading, cartError, updateQuantity, removeFromCart }) {
+function CartPage({ cart, cartLoading, cartError, cartLocked, updateQuantity, removeFromCart }) {
   const subtotal = cart.reduce(
     (total, item) => total + Number(item.price_centavos || 0) * item.quantity,
     0
@@ -2441,6 +2452,11 @@ function CartPage({ cart, cartLoading, cartError, updateQuantity, removeFromCart
       ) : (
         <div className="mt-10 grid gap-10 lg:grid-cols-3">
           <div className="space-y-4 lg:col-span-2">
+            {cartLocked && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                Your cart is temporarily locked because you have a pending Maya payment. Continue to checkout or wait for the payment to expire.
+              </div>
+            )}
             {cart.map((item) => (
               <div
                 key={item.cart_item_id || item.id}
@@ -2471,7 +2487,8 @@ function CartPage({ cart, cartLoading, cartError, updateQuantity, removeFromCart
                   <div className="mt-3 flex items-center gap-3">
                     <button
                       onClick={() => updateQuantity(item.id, -1)}
-                      className="rounded-lg border p-1.5 hover:bg-slate-50"
+                      disabled={cartLocked}
+                      className="rounded-lg border p-1.5 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                       aria-label={`Decrease ${item.name} quantity`}
                     >
                       <Minus size={15} />
@@ -2479,7 +2496,7 @@ function CartPage({ cart, cartLoading, cartError, updateQuantity, removeFromCart
                     <span className="min-w-5 text-center font-bold">{item.quantity}</span>
                     <button
                       onClick={() => updateQuantity(item.id, 1)}
-                      disabled={item.quantity >= Number(item.stock_qty || 0)}
+                      disabled={cartLocked || item.quantity >= Number(item.stock_qty || 0)}
                       className="rounded-lg border p-1.5 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                       aria-label={`Increase ${item.name} quantity`}
                     >
@@ -2494,7 +2511,8 @@ function CartPage({ cart, cartLoading, cartError, updateQuantity, removeFromCart
                   </p>
                   <button
                     onClick={() => removeFromCart(item.id)}
-                    className="rounded-lg p-2 text-red-600 hover:bg-red-50"
+                    disabled={cartLocked}
+                    className="rounded-lg p-2 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
                     aria-label={`Remove ${item.name}`}
                   >
                     <Trash2 size={19} />
@@ -2523,7 +2541,7 @@ function CartPage({ cart, cartLoading, cartError, updateQuantity, removeFromCart
               to="/checkout"
               className="mt-6 block w-full rounded-full bg-green-700 px-6 py-4 text-center font-bold text-white transition hover:bg-green-800"
             >
-              Proceed to Checkout
+              {cartLocked ? "Continue Payment" : "Proceed to Checkout"}
             </Link>
           </div>
         </div>
@@ -2916,7 +2934,7 @@ function CheckoutPage({ cart, currentUser }) {
   );
 }
 
-function PaymentResultPage({ onPaymentConfirmed }) {
+function PaymentResultPage({ onPaymentConfirmed, onPaymentUnlocked }) {
   const navigate = useNavigate();
   const params = new URLSearchParams(window.location.search);
   const orderId = params.get("orderId");
@@ -2947,8 +2965,10 @@ function PaymentResultPage({ onPaymentConfirmed }) {
         if (result.data?.status === "paid") {
           localStorage.removeItem("bike_shop_checkout_key");
           onPaymentConfirmed([]);
+          onPaymentUnlocked(false);
         } else if (["cancelled", "expired"].includes(result.data?.status)) {
           localStorage.removeItem("bike_shop_checkout_key");
+          onPaymentUnlocked(false);
         }
       })
       .catch((err) => {
@@ -2961,7 +2981,7 @@ function PaymentResultPage({ onPaymentConfirmed }) {
     return () => {
       active = false;
     };
-  }, [orderId, refreshCount, onPaymentConfirmed]);
+  }, [orderId, refreshCount, onPaymentConfirmed, onPaymentUnlocked]);
 
   const paid = order?.status === "paid";
   const failed = ["cancelled", "expired"].includes(order?.status);
