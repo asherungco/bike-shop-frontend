@@ -638,6 +638,16 @@ function StaffDashboard({ currentUser }) {
   const [bookings, setBookings] = useState([]);
   const [inventory, setInventory] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [adminCategories, setAdminCategories] = useState([]);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [newProduct, setNewProduct] = useState({
+    sku: "", name: "", category_id: "", kind: "bike",
+    price: "", stock_qty: "0", description: "", image_url: ""
+  });
+  const [stockProductId, setStockProductId] = useState("");
+  const [stockNewQty, setStockNewQty] = useState("");
+  const [stockReason, setStockReason] = useState("");
+  const [adminSaving, setAdminSaving] = useState(false);
   const [posItems, setPosItems] = useState([]);
   const [posCustomerId, setPosCustomerId] = useState("");
   const [posProductId, setPosProductId] = useState("");
@@ -661,19 +671,22 @@ function StaffDashboard({ currentUser }) {
       setLoading(true);
       setError("");
 
-      const [orderResponse, bookingResponse, inventoryResponse, customerResponse] =
+      const [orderResponse, bookingResponse, inventoryResponse, customerResponse, categoryResponse] =
         await Promise.all([
           apiRequest("/operations/orders?limit=100"),
           apiRequest("/bookings?limit=100"),
           apiRequest("/operations/inventory"),
           apiRequest("/operations/customers"),
+          apiRequest("/categories"),
         ]);
 
       setOrders(orderResponse.data || []);
       setBookings(bookingResponse.data || []);
       setInventory(inventoryResponse.data || []);
       setCustomers(customerResponse.data || []);
+      setAdminCategories(categoryResponse.data || []);
       setPosCustomerId((current) => current || customerResponse.data?.[0]?.id || "");
+      setStockProductId((current) => current || inventoryResponse.data?.[0]?.id || "");
     } catch (err) {
       setError(err.message || "Unable to load dashboard data.");
     } finally {
@@ -684,6 +697,109 @@ function StaffDashboard({ currentUser }) {
   useEffect(() => {
     loadDashboard();
   }, []);
+
+  async function createAdminCategory(event) {
+    event.preventDefault();
+    if (!newCategoryName.trim()) return;
+
+    try {
+      setAdminSaving(true);
+      await apiRequest("/categories", {
+        method: "POST",
+        body: JSON.stringify({ name: newCategoryName.trim() }),
+      });
+      setNewCategoryName("");
+      window.alert("Category created.");
+      await loadDashboard();
+    } catch (err) {
+      window.alert(err.message || "Unable to create category.");
+    } finally {
+      setAdminSaving(false);
+    }
+  }
+
+  async function createAdminProduct(event) {
+    event.preventDefault();
+    const price = Number(newProduct.price);
+    const stock = Number(newProduct.stock_qty);
+
+    if (!Number.isFinite(price) || price < 0 || !Number.isInteger(stock) || stock < 0) {
+      window.alert("Enter a valid price and whole-number stock quantity.");
+      return;
+    }
+
+    try {
+      setAdminSaving(true);
+      await apiRequest("/products", {
+        method: "POST",
+        body: JSON.stringify({
+          sku: newProduct.sku.trim(),
+          name: newProduct.name.trim(),
+          category_id: newProduct.category_id ? Number(newProduct.category_id) : null,
+          kind: newProduct.kind,
+          price_centavos: Math.round(price * 100),
+          stock_qty: stock,
+          description: newProduct.description.trim(),
+          requires_assembly: false,
+          is_active: true,
+          image_url: newProduct.image_url.trim() || null,
+        }),
+      });
+      setNewProduct({
+        sku: "", name: "", category_id: "", kind: "bike",
+        price: "", stock_qty: "0", description: "", image_url: ""
+      });
+      window.alert("Product created.");
+      await loadDashboard();
+    } catch (err) {
+      window.alert(err.message || "Unable to create product.");
+    } finally {
+      setAdminSaving(false);
+    }
+  }
+
+  async function adjustAdminStock(event) {
+    event.preventDefault();
+    const quantity = Number(stockNewQty);
+    if (!stockProductId || !Number.isInteger(quantity) || quantity < 0 || stockReason.trim().length < 3) {
+      window.alert("Choose a product, enter a valid stock quantity, and provide a reason.");
+      return;
+    }
+
+    try {
+      setAdminSaving(true);
+      await apiRequest("/operations/inventory/adjust", {
+        method: "PATCH",
+        body: JSON.stringify({
+          product_id: stockProductId,
+          new_qty: quantity,
+          reason: stockReason.trim(),
+        }),
+      });
+      setStockReason("");
+      setStockNewQty("");
+      window.alert("Inventory stock updated.");
+      await loadDashboard();
+    } catch (err) {
+      window.alert(err.message || "Unable to adjust stock.");
+    } finally {
+      setAdminSaving(false);
+    }
+  }
+
+  async function deactivateAdminProduct(product) {
+    if (!window.confirm(`Deactivate ${product.name}? It will no longer appear in the customer shop.`)) return;
+    try {
+      setAdminSaving(true);
+      await apiRequest(`/products/${product.id}`, { method: "DELETE" });
+      window.alert("Product deactivated.");
+      await loadDashboard();
+    } catch (err) {
+      window.alert(err.message || "Unable to deactivate product.");
+    } finally {
+      setAdminSaving(false);
+    }
+  }
 
   function addPosItem() {
     const product = inventory.find((item) => item.id === posProductId);
@@ -1302,6 +1418,55 @@ function StaffDashboard({ currentUser }) {
                 View stock levels. Stock adjustments are reserved for Admin.
               </p>
 
+              {currentUser.role === "admin" && (
+                <div className="mt-6 space-y-6">
+                  <div className="grid gap-6 lg:grid-cols-2">
+                    <form onSubmit={createAdminProduct} className="rounded-xl border border-slate-200 p-5">
+                      <h3 className="text-lg font-black">Add Product</h3>
+                      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                        <input value={newProduct.name} onChange={(event) => setNewProduct((current) => ({ ...current, name: event.target.value }))} required maxLength={160} placeholder="Product name" className="rounded-lg border px-3 py-2 text-sm" />
+                        <input value={newProduct.sku} onChange={(event) => setNewProduct((current) => ({ ...current, sku: event.target.value }))} required maxLength={80} placeholder="SKU" className="rounded-lg border px-3 py-2 text-sm" />
+                        <select value={newProduct.category_id} onChange={(event) => setNewProduct((current) => ({ ...current, category_id: event.target.value }))} className="rounded-lg border bg-white px-3 py-2 text-sm">
+                          <option value="">No category</option>
+                          {adminCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                        </select>
+                        <select value={newProduct.kind} onChange={(event) => setNewProduct((current) => ({ ...current, kind: event.target.value }))} className="rounded-lg border bg-white px-3 py-2 text-sm">
+                          <option value="bike">Bike</option><option value="part">Part</option><option value="accessory">Accessory</option>
+                        </select>
+                        <input type="number" min="0" step="0.01" value={newProduct.price} onChange={(event) => setNewProduct((current) => ({ ...current, price: event.target.value }))} required placeholder="Price in PHP" className="rounded-lg border px-3 py-2 text-sm" />
+                        <input type="number" min="0" step="1" value={newProduct.stock_qty} onChange={(event) => setNewProduct((current) => ({ ...current, stock_qty: event.target.value }))} required placeholder="Initial stock" className="rounded-lg border px-3 py-2 text-sm" />
+                        <input value={newProduct.image_url} onChange={(event) => setNewProduct((current) => ({ ...current, image_url: event.target.value }))} placeholder="Image URL (optional)" className="rounded-lg border px-3 py-2 text-sm sm:col-span-2" />
+                        <textarea value={newProduct.description} onChange={(event) => setNewProduct((current) => ({ ...current, description: event.target.value }))} rows={2} placeholder="Description" className="rounded-lg border px-3 py-2 text-sm sm:col-span-2" />
+                      </div>
+                      <button type="submit" disabled={adminSaving} className="mt-4 rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{adminSaving ? "Saving..." : "Create Product"}</button>
+                    </form>
+
+                    <div className="space-y-6">
+                      <form onSubmit={adjustAdminStock} className="rounded-xl border border-slate-200 p-5">
+                        <h3 className="text-lg font-black">Adjust Inventory Stock</h3>
+                        <div className="mt-4 grid gap-3">
+                          <select value={stockProductId} onChange={(event) => setStockProductId(event.target.value)} required className="rounded-lg border bg-white px-3 py-2 text-sm">
+                            <option value="">Select product</option>
+                            {inventory.map((product) => <option key={product.id} value={product.id}>{product.name} — current: {product.stock_qty}</option>)}
+                          </select>
+                          <input type="number" min="0" step="1" value={stockNewQty} onChange={(event) => setStockNewQty(event.target.value)} required placeholder="New stock quantity" className="rounded-lg border px-3 py-2 text-sm" />
+                          <input value={stockReason} onChange={(event) => setStockReason(event.target.value)} required minLength={3} maxLength={250} placeholder="Reason for adjustment" className="rounded-lg border px-3 py-2 text-sm" />
+                        </div>
+                        <button type="submit" disabled={adminSaving} className="mt-4 rounded-lg bg-blue-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{adminSaving ? "Saving..." : "Save Stock Adjustment"}</button>
+                      </form>
+
+                      <form onSubmit={createAdminCategory} className="rounded-xl border border-slate-200 p-5">
+                        <h3 className="text-lg font-black">Add Category</h3>
+                        <div className="mt-4 flex gap-2">
+                          <input value={newCategoryName} onChange={(event) => setNewCategoryName(event.target.value)} required minLength={2} maxLength={80} placeholder="New category name" className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm" />
+                          <button type="submit" disabled={adminSaving} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Add</button>
+                        </div>
+                      </form>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {inventory.length === 0 ? (
                 <p className="py-6 text-slate-500">
                   No inventory found.
@@ -1315,6 +1480,7 @@ function StaffDashboard({ currentUser }) {
                         <th className="p-3">SKU</th>
                         <th className="p-3">Stock</th>
                         <th className="p-3">Status</th>
+                        {currentUser.role === "admin" && <th className="p-3">Action</th>}
                       </tr>
                     </thead>
 
@@ -1334,12 +1500,21 @@ function StaffDashboard({ currentUser }) {
                           </td>
 
                           <td className="p-3">
-                            {product.stock_qty === 0
-                              ? "Out of stock"
-                              : product.stock_qty <= 5
-                                ? "Low stock"
-                                : "Available"}
+                            {!product.is_active
+                              ? "Inactive"
+                              : product.stock_qty === 0
+                                ? "Out of stock"
+                                : product.stock_qty <= 5
+                                  ? "Low stock"
+                                  : "Available"}
                           </td>
+                          {currentUser.role === "admin" && (
+                            <td className="p-3">
+                              {product.is_active && (
+                                <button onClick={() => deactivateAdminProduct(product)} disabled={adminSaving} className="text-sm font-bold text-red-600 hover:underline disabled:opacity-50">Deactivate</button>
+                              )}
+                            </td>
+                          )}
                         </tr>
                       ))}
                     </tbody>
