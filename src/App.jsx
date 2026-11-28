@@ -568,6 +568,17 @@ function App() {
             />
 
             <Route
+              path="/my-repairs"
+              element={
+                currentUser?.role === "customer" ? (
+                  <MyRepairsPage />
+                ) : (
+                  <Navigate to={currentUser ? "/dashboard" : "/login"} replace />
+                )
+              }
+            />
+
+            <Route
               path="/my-orders"
               element={
                 currentUser?.role === "customer" ? (
@@ -600,7 +611,7 @@ function App() {
               }
             />
 
-            <Route path="/services" element={<ServicesPage />} />
+            <Route path="/services" element={<ServicesPage currentUser={currentUser} />} />
 
             <Route
               path="/login"
@@ -1488,7 +1499,10 @@ const navLinks = [
   { name: "Shop", path: "/shop" },
   { name: "Services", path: "/services" },
   ...(currentUser?.role === "customer"
-    ? [{ name: "My Orders", path: "/my-orders" }]
+    ? [
+        { name: "My Orders", path: "/my-orders" },
+        { name: "My Repairs", path: "/my-repairs" },
+      ]
     : []),
   ...(currentUser &&
   ["admin", "employee", "mechanic"].includes(currentUser.role)
@@ -2680,57 +2694,304 @@ function PaymentResultPage({ onPaymentConfirmed }) {
   );
 }
 
-function ServicesPage() {
-  const services = [
-    {
-      icon: <Wrench size={28} />,
-      title: "Bike Maintenance",
-      description:
-        "Professional repair and maintenance services for your bicycle.",
-    },
-    {
-      icon: <ShieldCheck size={28} />,
-      title: "Trusted Products",
-      description:
-        "Find the parts and accessories you need for your next ride.",
-    },
-    {
-      icon: <Truck size={28} />,
-      title: "Easy Pickup",
-      description:
-        "Convenient online ordering with store pickup options.",
-    },
-  ];
+function MyRepairsPage() {
+  const [bookings, setBookings] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [updating, setUpdating] = useState("");
+
+  async function loadRepairs() {
+    try {
+      setLoading(true);
+      setError("");
+      const result = await apiRequest("/bookings?limit=100");
+      setBookings(result.data || []);
+    } catch (err) {
+      setError(err.message || "Unable to load your repair bookings.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadRepairs();
+  }, []);
+
+  async function cancelRepair(booking) {
+    if (!window.confirm("Are you sure you want to cancel this repair booking?")) return;
+
+    try {
+      setUpdating(booking.id);
+      await apiRequest(`/bookings/${booking.id}/cancel`, { method: "PATCH" });
+      window.alert("Repair booking cancelled.");
+      await loadRepairs();
+    } catch (err) {
+      window.alert(err.message || "Unable to cancel this repair booking.");
+      await loadRepairs();
+    } finally {
+      setUpdating("");
+    }
+  }
+
+  function repairStatusLabel(status) {
+    return String(status || "unknown").replaceAll("_", " ");
+  }
 
   return (
-    <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-20 lg:px-8">
+    <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-12 lg:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-sm font-bold uppercase tracking-widest text-green-700">Service tracking</p>
+          <h1 className="mt-2 text-4xl font-black">My Repairs</h1>
+          <p className="mt-2 text-slate-500">Follow your bike repair from booking to pickup.</p>
+        </div>
+        <button onClick={loadRepairs} disabled={loading} className="rounded-full border border-slate-200 px-5 py-3 text-sm font-bold hover:bg-slate-50 disabled:opacity-50">
+          {loading ? "Refreshing..." : "Refresh"}
+        </button>
+      </div>
+
+      {loading ? (
+        <p className="py-20 text-center text-slate-500">Loading repair bookings...</p>
+      ) : error ? (
+        <div className="mt-8 rounded-xl border border-red-200 bg-red-50 p-5 text-red-700">{error}</div>
+      ) : bookings.length === 0 ? (
+        <div className="py-24 text-center">
+          <Wrench size={55} className="mx-auto text-slate-300" />
+          <h2 className="mt-5 text-2xl font-bold">No repair bookings yet</h2>
+          <p className="mt-2 text-slate-500">Book a repair appointment when your bike needs attention.</p>
+          <Link to="/services" className="mt-6 inline-flex rounded-full bg-green-700 px-7 py-3 font-bold text-white">Book a Repair</Link>
+        </div>
+      ) : (
+        <div className="mt-8 space-y-5">
+          {bookings.map((booking) => (
+            <article key={booking.id} className="rounded-2xl border border-slate-200 p-6">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-black">{booking.service_slots?.service_types?.name || "Bike Repair"}</h2>
+                  <p className="mt-1 text-sm text-slate-500">Appointment: {booking.service_slots?.starts_at ? new Date(booking.service_slots.starts_at).toLocaleString() : "Not available"}</p>
+                </div>
+                <span className={`rounded-full px-4 py-2 text-sm font-bold capitalize ${["completed"].includes(booking.status) ? "bg-green-100 text-green-800" : ["cancelled","expired"].includes(booking.status) ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"}`}>
+                  {repairStatusLabel(booking.status)}
+                </span>
+              </div>
+
+              <div className="mt-5 grid gap-4 rounded-xl bg-slate-50 p-4 sm:grid-cols-2">
+                <div>
+                  <p className="text-xs font-bold uppercase text-slate-500">Bike Details</p>
+                  <p className="mt-1 font-semibold">{booking.bike_description || booking.bikes?.nickname || "Not provided"}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-bold uppercase text-slate-500">Repair Problem</p>
+                  <p className="mt-1 font-semibold">{booking.problem_description || "Not provided"}</p>
+                </div>
+              </div>
+
+              {booking.final_cost_centavos !== null && booking.final_cost_centavos !== undefined && (
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4">
+                  <div>
+                    <p className="text-xs font-bold uppercase text-slate-500">Final Repair Cost</p>
+                    <p className="mt-1 text-2xl font-black text-green-700">{formatPrice(booking.final_cost_centavos)}</p>
+                  </div>
+                  <span className={`rounded-full px-4 py-2 text-sm font-bold ${booking.payment_status === "paid" ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"}`}>
+                    {booking.payment_status === "paid" ? "Paid" : "Pay at Shop"}
+                  </span>
+                </div>
+              )}
+
+              {["pending", "confirmed"].includes(booking.status) && (
+                <button
+                  onClick={() => cancelRepair(booking)}
+                  disabled={updating === booking.id}
+                  className="mt-5 rounded-full border border-red-200 px-5 py-2.5 text-sm font-bold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                >
+                  {updating === booking.id ? "Cancelling..." : "Cancel Booking"}
+                </button>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+    </main>
+  );
+}
+
+function ServicesPage({ currentUser }) {
+  const [services, setServices] = useState([]);
+  const [slots, setSlots] = useState([]);
+  const [serviceId, setServiceId] = useState("");
+  const [appointmentDate, setAppointmentDate] = useState(new Date().toISOString().slice(0, 10));
+  const [selectedSlotId, setSelectedSlotId] = useState("");
+  const [bikeDescription, setBikeDescription] = useState("");
+  const [problemDescription, setProblemDescription] = useState("");
+  const [loadingServices, setLoadingServices] = useState(true);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    apiRequest("/bookings/services")
+      .then((result) => {
+        if (!active) return;
+        const availableServices = result.data || [];
+        setServices(availableServices);
+        if (availableServices.length) setServiceId(String(availableServices[0].id));
+      })
+      .catch((err) => {
+        if (active) setError(err.message || "Unable to load repair services.");
+      })
+      .finally(() => {
+        if (active) setLoadingServices(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!serviceId || !appointmentDate) {
+      setSlots([]);
+      setSelectedSlotId("");
+      return () => { active = false; };
+    }
+
+    const dayStart = new Date(`${appointmentDate}T00:00:00`);
+    const now = new Date();
+    const from = dayStart > now ? dayStart : now;
+    const to = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+
+    setLoadingSlots(true);
+    setSelectedSlotId("");
+    apiRequest(`/bookings/slots?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}&service_type_id=${encodeURIComponent(serviceId)}`)
+      .then((result) => {
+        if (!active) return;
+        const availableSlots = result.data || [];
+        setSlots(availableSlots);
+        if (availableSlots.length) setSelectedSlotId(availableSlots[0].id);
+      })
+      .catch((err) => {
+        if (active) setError(err.message || "Unable to load appointment times.");
+      })
+      .finally(() => {
+        if (active) setLoadingSlots(false);
+      });
+
+    return () => { active = false; };
+  }, [serviceId, appointmentDate]);
+
+  async function submitBooking(event) {
+    event.preventDefault();
+    setError("");
+    setSuccess("");
+
+    if (!currentUser || currentUser.role !== "customer") {
+      setError("Please sign in with a customer account to book a repair.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await apiRequest("/bookings", {
+        method: "POST",
+        body: JSON.stringify({
+          slot_id: selectedSlotId,
+          bike_description: bikeDescription.trim(),
+          problem_description: problemDescription.trim(),
+          bike_id: null,
+        }),
+      });
+      setSuccess("Your repair request was submitted. You can track it in My Repairs.");
+      setBikeDescription("");
+      setProblemDescription("");
+      setSelectedSlotId("");
+      window.location.assign("/my-repairs");
+    } catch (err) {
+      setError(err.message || "Unable to submit your repair booking.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const selectedService = services.find((service) => String(service.id) === serviceId);
+
+  return (
+    <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-14 lg:px-8">
       <div className="text-center">
-        <p className="text-sm font-bold uppercase tracking-widest text-green-700">
-          More than just a bike shop
-        </p>
-        <h1 className="mt-2 text-4xl font-black">
-          Our Services
-        </h1>
-        <p className="mt-3 text-slate-500">
-          Keep your bike ready for every journey.
-        </p>
+        <p className="text-sm font-bold uppercase tracking-widest text-green-700">More than just a bike shop</p>
+        <h1 className="mt-2 text-4xl font-black">Bike Repair Services</h1>
+        <p className="mt-3 text-slate-500">Tell us what your bike needs and choose an available appointment.</p>
+      </div>
+
+      <div className="mx-auto mt-10 max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <h2 className="text-2xl font-black">Book a Repair</h2>
+        {!currentUser ? (
+          <div className="mt-5 rounded-xl bg-green-50 p-5 text-center">
+            <p className="font-semibold text-slate-700">Sign in or create a customer account to book a repair.</p>
+            <Link to="/login" className="mt-4 inline-flex rounded-full bg-green-700 px-6 py-3 font-bold text-white">Sign In / Register</Link>
+          </div>
+        ) : currentUser.role !== "customer" ? (
+          <p className="mt-5 rounded-xl bg-slate-50 p-5 text-slate-600">Repair appointments can only be submitted by customer accounts.</p>
+        ) : (
+          <form onSubmit={submitBooking} className="mt-6 space-y-5">
+            <label className="block text-sm font-semibold text-slate-700">
+              Repair Service
+              <select value={serviceId} onChange={(event) => setServiceId(event.target.value)} required disabled={loadingServices || !services.length} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-green-700">
+                {services.map((service) => <option key={service.id} value={service.id}>{service.name} — {formatPrice(service.price_centavos)} estimated</option>)}
+              </select>
+            </label>
+
+            <label className="block text-sm font-semibold text-slate-700">
+              Preferred Date
+              <input type="date" value={appointmentDate} min={new Date().toISOString().slice(0, 10)} onChange={(event) => setAppointmentDate(event.target.value)} required className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-green-700" />
+            </label>
+
+            <label className="block text-sm font-semibold text-slate-700">
+              Available Appointment Time
+              <select value={selectedSlotId} onChange={(event) => setSelectedSlotId(event.target.value)} required disabled={loadingSlots || !slots.length} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-green-700">
+                <option value="">{loadingSlots ? "Loading times..." : slots.length ? "Select a time" : "No available times for this date"}</option>
+                {slots.map((slot) => <option key={slot.id} value={slot.id}>{new Date(slot.starts_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</option>)}
+              </select>
+              {!loadingSlots && !slots.length && <p className="mt-2 text-xs text-slate-500">Choose another date to see available appointments.</p>}
+            </label>
+
+            <label className="block text-sm font-semibold text-slate-700">
+              Bike Details
+              <input value={bikeDescription} onChange={(event) => setBikeDescription(event.target.value)} required minLength={3} maxLength={180} placeholder="Example: Mountain bike, 29-inch, Shimano hydraulic brakes" className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-700" />
+            </label>
+
+            <label className="block text-sm font-semibold text-slate-700">
+              Describe the Problem
+              <textarea value={problemDescription} onChange={(event) => setProblemDescription(event.target.value)} required minLength={10} maxLength={1000} rows={4} placeholder="Tell us what is wrong with your bike..." className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-700" />
+            </label>
+
+            {selectedService && <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Estimated service price: <strong>{formatPrice(selectedService.price_centavos)}</strong>. The mechanic will confirm the final repair cost after inspection.</p>}
+            {error && <p className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
+            {success && <p className="rounded-xl bg-green-50 p-4 text-sm text-green-700">{success}</p>}
+
+            <button type="submit" disabled={submitting || loadingSlots || !selectedSlotId || !bikeDescription.trim() || problemDescription.trim().length < 10} className="w-full rounded-full bg-green-700 px-6 py-4 font-bold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50">
+              {submitting ? "Submitting Booking..." : "Submit Repair Booking"}
+            </button>
+            <p className="text-center text-xs text-slate-400">Your booking starts as Pending. You can track updates in My Repairs. Payment is collected at the shop when the repair is ready.</p>
+          </form>
+        )}
       </div>
 
       <div className="mt-12 grid gap-6 md:grid-cols-3">
-        {services.map((service) => (
-          <div
-            key={service.title}
-            className="rounded-2xl border border-slate-200 p-8"
-          >
-            <div className="inline-flex rounded-xl bg-green-100 p-4 text-green-700">
-              {service.icon}
-            </div>
-            <h2 className="mt-6 text-xl font-bold">{service.title}</h2>
-            <p className="mt-3 text-sm leading-6 text-slate-500">
-              {service.description}
-            </p>
-          </div>
-        ))}
+        <div className="rounded-2xl border border-slate-200 p-7">
+          <div className="inline-flex rounded-xl bg-green-100 p-4 text-green-700"><Wrench size={28} /></div>
+          <h2 className="mt-5 text-xl font-bold">Bike Maintenance</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-500">Professional repair and maintenance services for your bicycle.</p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 p-7">
+          <div className="inline-flex rounded-xl bg-green-100 p-4 text-green-700"><ShieldCheck size={28} /></div>
+          <h2 className="mt-5 text-xl font-bold">Trusted Products</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-500">Find the parts and accessories you need for your next ride.</p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 p-7">
+          <div className="inline-flex rounded-xl bg-green-100 p-4 text-green-700"><Truck size={28} /></div>
+          <h2 className="mt-5 text-xl font-bold">Easy Pickup</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-500">Book a repair and pick up your bike when the work is complete.</p>
+        </div>
       </div>
     </main>
   );
