@@ -557,6 +557,7 @@ function App() {
                 <ProductPage
                   products={products}
                   addToCart={addToCart}
+                  currentUser={currentUser}
                 />
               }
             />
