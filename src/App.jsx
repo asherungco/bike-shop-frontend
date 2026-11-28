@@ -254,6 +254,8 @@ function App() {
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [cart, setCart] = useState([]);
+  const [cartLoading, setCartLoading] = useState(false);
+  const [cartError, setCartError] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -313,47 +315,145 @@ function App() {
     loadStoreData();
   }, []);
 
-  function addToCart(product) {
-    if (!currentUser) {
-      window.alert(
-        "Please log in or create an account to add products to your cart."
-      );
+  useEffect(() => {
+    let active = true;
+
+    if (!currentUser || currentUser.role !== "customer") {
+      setCart([]);
+      setCartError("");
+      setCartLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    setCartLoading(true);
+    setCartError("");
+
+    apiRequest("/cart")
+      .then((result) => {
+        if (!active) return;
+        setCart(
+          (result.data?.items || []).map((item) => ({
+            ...(item.product || {}),
+            id: item.product_id,
+            cart_item_id: item.id,
+            quantity: item.quantity,
+          }))
+        );
+      })
+      .catch((err) => {
+        if (!active) return;
+        setCartError(err.message || "Unable to load your shopping cart.");
+      })
+      .finally(() => {
+        if (active) setCartLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [currentUser]);
+
+  async function addToCart(product) {
+    if (!currentUser || currentUser.role !== "customer") {
+      window.alert("Please sign in with a customer account to add products to your cart.");
       return;
     }
 
-    setCart((currentCart) => {
-      const existing = currentCart.find(
-        (item) => item.id === product.id
-      );
+    if (Number(product.stock_qty) <= 0) {
+      window.alert("This product is currently out of stock.");
+      return;
+    }
 
-      if (existing) {
-        return currentCart.map((item) =>
-          item.id === product.id
-            ? { ...item, quantity: item.quantity + 1 }
-            : item
+    const existing = cart.find((item) => item.id === product.id);
+    if (existing && existing.quantity >= Number(product.stock_qty)) {
+      window.alert("You already have all available stock of this product in your cart.");
+      return;
+    }
+
+    try {
+      const result = await apiRequest("/cart/items", {
+        method: "POST",
+        body: JSON.stringify({ product_id: product.id, quantity: 1 }),
+      });
+      setCart(
+        (result.data?.items || []).map((item) => ({
+          ...(item.product || {}),
+          id: item.product_id,
+          cart_item_id: item.id,
+          quantity: item.quantity,
+        }))
+      );
+      setCartError("");
+    } catch (err) {
+      window.alert(err.message || "Unable to add this product to your cart.");
+    }
+  }
+
+  async function updateQuantity(productId, amount) {
+    const item = cart.find((cartItem) => cartItem.id === productId);
+    if (!item) return;
+
+    const nextQuantity = item.quantity + amount;
+
+    try {
+      if (nextQuantity <= 0) {
+        const result = await apiRequest(`/cart/items/${item.cart_item_id}`, {
+          method: "DELETE",
+        });
+        setCart(
+          (result.data?.items || []).map((cartItem) => ({
+            ...(cartItem.product || {}),
+            id: cartItem.product_id,
+            cart_item_id: cartItem.id,
+            quantity: cartItem.quantity,
+          }))
         );
+        return;
       }
 
-      return [...currentCart, { ...product, quantity: 1 }];
-    });
+      if (nextQuantity > Number(item.stock_qty)) {
+        window.alert(`Only ${item.stock_qty} unit(s) are currently available.`);
+        return;
+      }
+
+      const result = await apiRequest(`/cart/items/${item.cart_item_id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ quantity: nextQuantity }),
+      });
+      setCart(
+        (result.data?.items || []).map((cartItem) => ({
+          ...(cartItem.product || {}),
+          id: cartItem.product_id,
+          cart_item_id: cartItem.id,
+          quantity: cartItem.quantity,
+        }))
+      );
+    } catch (err) {
+      window.alert(err.message || "Unable to update your cart.");
+    }
   }
 
-  function updateQuantity(productId, amount) {
-    setCart((currentCart) =>
-      currentCart
-        .map((item) =>
-          item.id === productId
-            ? { ...item, quantity: item.quantity + amount }
-            : item
-        )
-        .filter((item) => item.quantity > 0)
-    );
-  }
+  async function removeFromCart(productId) {
+    const item = cart.find((cartItem) => cartItem.id === productId);
+    if (!item) return;
 
-  function removeFromCart(productId) {
-    setCart((currentCart) =>
-      currentCart.filter((item) => item.id !== productId)
-    );
+    try {
+      const result = await apiRequest(`/cart/items/${item.cart_item_id}`, {
+        method: "DELETE",
+      });
+      setCart(
+        (result.data?.items || []).map((cartItem) => ({
+          ...(cartItem.product || {}),
+          id: cartItem.product_id,
+          cart_item_id: cartItem.id,
+          quantity: cartItem.quantity,
+        }))
+      );
+    } catch (err) {
+      window.alert(err.message || "Unable to remove this product.");
+    }
   }
 
   async function handleLogout() {
@@ -453,14 +553,16 @@ function App() {
             <Route
               path="/cart"
               element={
-                currentUser ? (
+                currentUser?.role === "customer" ? (
                   <CartPage
                     cart={cart}
+                    cartLoading={cartLoading}
+                    cartError={cartError}
                     updateQuantity={updateQuantity}
                     removeFromCart={removeFromCart}
                   />
                 ) : (
-                  <Navigate to="/login" replace />
+                  <Navigate to={currentUser ? "/dashboard" : "/login"} replace />
                 )
               }
             />
@@ -1393,7 +1495,7 @@ const navLinks = [
           </nav>
 
           <div className="flex items-center gap-3">
-            {currentUser && (
+            {currentUser?.role === "customer" && (
               <Link
                 to="/cart"
                 className="relative rounded-full border border-slate-200 p-2.5 transition hover:bg-slate-50"
@@ -1451,7 +1553,7 @@ const navLinks = [
               </Link>
             ))}
 
-            {currentUser ? (
+            {currentUser?.role === "customer" ? (
               <>
                 <Link
                   to="/cart"
@@ -1929,9 +2031,9 @@ function ProductPage({ products, addToCart }) {
   );
 }
 
-function CartPage({ cart, updateQuantity, removeFromCart }) {
+function CartPage({ cart, cartLoading, cartError, updateQuantity, removeFromCart }) {
   const subtotal = cart.reduce(
-    (total, item) => total + item.price_centavos * item.quantity,
+    (total, item) => total + Number(item.price_centavos || 0) * item.quantity,
     0
   );
 
@@ -1939,10 +2041,17 @@ function CartPage({ cart, updateQuantity, removeFromCart }) {
     <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-16 lg:px-8">
       <h1 className="text-4xl font-black">Your Shopping Cart</h1>
       <p className="mt-2 text-slate-500">
-        Review the products you've selected.
+        Your cart is saved to your customer account.
       </p>
 
-      {cart.length === 0 ? (
+      {cartLoading ? (
+        <div className="py-24 text-center text-slate-500">Loading your cart...</div>
+      ) : cartError ? (
+        <div className="mt-8 rounded-xl border border-red-200 bg-red-50 p-5 text-red-700">
+          {cartError}
+          <p className="mt-2 text-sm">Please refresh the page and try again.</p>
+        </div>
+      ) : cart.length === 0 ? (
         <div className="py-24 text-center">
           <ShoppingBag size={55} className="mx-auto text-slate-300" />
           <h2 className="mt-5 text-2xl font-bold">Your cart is empty</h2>
@@ -1961,16 +2070,18 @@ function CartPage({ cart, updateQuantity, removeFromCart }) {
           <div className="space-y-4 lg:col-span-2">
             {cart.map((item) => (
               <div
-                key={item.id}
+                key={item.cart_item_id || item.id}
                 className="flex flex-wrap items-center gap-5 rounded-2xl border border-slate-200 p-5"
               >
-                <div className="h-24 w-24 overflow-hidden rounded-xl bg-slate-100">
-                  {item.image_url && (
+                <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-xl bg-slate-100">
+                  {item.image_url ? (
                     <img
                       src={item.image_url}
                       alt={item.name}
-                      className="h-full w-full object-cover"
+                      className="h-full w-full object-contain"
                     />
+                  ) : (
+                    <span className="text-4xl">🚲</span>
                   )}
                 </div>
 
@@ -1979,30 +2090,43 @@ function CartPage({ cart, updateQuantity, removeFromCart }) {
                   <p className="mt-1 text-sm text-green-700">
                     {formatPrice(item.price_centavos)}
                   </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {item.stock_qty > 0
+                      ? `${item.stock_qty} currently available`
+                      : "Currently unavailable"}
+                  </p>
                   <div className="mt-3 flex items-center gap-3">
                     <button
                       onClick={() => updateQuantity(item.id, -1)}
-                      className="rounded-lg border p-1.5"
+                      className="rounded-lg border p-1.5 hover:bg-slate-50"
+                      aria-label={`Decrease ${item.name} quantity`}
                     >
                       <Minus size={15} />
                     </button>
-                    <span className="font-bold">{item.quantity}</span>
+                    <span className="min-w-5 text-center font-bold">{item.quantity}</span>
                     <button
                       onClick={() => updateQuantity(item.id, 1)}
-                      className="rounded-lg border p-1.5"
+                      disabled={item.quantity >= Number(item.stock_qty || 0)}
+                      className="rounded-lg border p-1.5 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      aria-label={`Increase ${item.name} quantity`}
                     >
                       <Plus size={15} />
                     </button>
                   </div>
                 </div>
 
-                <button
-                  onClick={() => removeFromCart(item.id)}
-                  className="rounded-lg p-2 text-red-600 hover:bg-red-50"
-                  aria-label="Remove item"
-                >
-                  <Trash2 size={19} />
-                </button>
+                <div className="flex items-center gap-3">
+                  <p className="font-bold">
+                    {formatPrice(Number(item.price_centavos || 0) * item.quantity)}
+                  </p>
+                  <button
+                    onClick={() => removeFromCart(item.id)}
+                    className="rounded-lg p-2 text-red-600 hover:bg-red-50"
+                    aria-label={`Remove ${item.name}`}
+                  >
+                    <Trash2 size={19} />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -2010,23 +2134,23 @@ function CartPage({ cart, updateQuantity, removeFromCart }) {
           <div className="h-fit rounded-2xl border border-slate-200 p-6">
             <h2 className="text-xl font-black">Order Summary</h2>
             <div className="mt-6 flex justify-between text-sm">
-              <span className="text-slate-500">Subtotal</span>
+              <span className="text-slate-500">Items ({cart.reduce((sum, item) => sum + item.quantity, 0)})</span>
               <span className="font-bold">{formatPrice(subtotal)}</span>
             </div>
             <div className="mt-4 flex justify-between border-t pt-4">
-              <span className="font-bold">Total</span>
+              <span className="font-bold">Subtotal</span>
               <span className="text-xl font-black text-green-700">
                 {formatPrice(subtotal)}
               </span>
             </div>
             <p className="mt-4 text-xs text-slate-400">
-              Checkout and payment integration will be connected next.
+              Delivery fees, if applicable, will be calculated during checkout.
             </p>
             <button
               disabled
               className="mt-6 w-full cursor-not-allowed rounded-full bg-slate-300 px-6 py-4 font-bold text-white"
             >
-              Checkout (Coming Soon)
+              Checkout (Next Phase)
             </button>
           </div>
         </div>
