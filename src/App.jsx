@@ -17,7 +17,6 @@ import {
   Wrench,
   ShieldCheck,
   Truck,
-  ChevronRight,
   X,
   ArrowLeft,
   Plus,
@@ -27,14 +26,6 @@ import {
 } from "lucide-react";
 import { apiRequest } from "./services/api.js";
 import { supabase } from "./supabase.js";
-
-const categoryIcons = {
-  Bikes: "🚵",
-  "Wheels & Tires": "🛞",
-  Brakes: "⚙️",
-  Drivetrain: "⛓️",
-  Accessories: "🪖",
-};
 
 function formatPrice(priceCentavos) {
   return new Intl.NumberFormat("en-PH", {
@@ -320,21 +311,20 @@ function App() {
     let active = true;
 
     if (!currentUser || currentUser.role !== "customer") {
-      setCart([]);
-      setCartError("");
-      setCartLocked(false);
-      setCartLoading(false);
       return () => {
         active = false;
       };
     }
 
-    setCartLoading(true);
-    setCartError("");
-
-    apiRequest("/cart")
+    Promise.resolve()
+      .then(() => {
+        if (!active) return null;
+        setCartLoading(true);
+        setCartError("");
+        return apiRequest("/cart");
+      })
       .then((result) => {
-        if (!active) return;
+        if (!active || !result) return;
         setCart(
           (result.data?.items || []).map((item) => ({
             ...(item.product || {}),
@@ -346,8 +336,7 @@ function App() {
         setCartLocked(Boolean(result.data?.cart_locked));
       })
       .catch((err) => {
-        if (!active) return;
-        setCartError(err.message || "Unable to load your shopping cart.");
+        if (active) setCartError(err.message || "Unable to load your shopping cart.");
       })
       .finally(() => {
         if (active) setCartLoading(false);
@@ -480,6 +469,10 @@ function App() {
       localStorage.removeItem("bike_shop_token");
       localStorage.removeItem("bike_shop_user");
       setCurrentUser(null);
+      setCart([]);
+      setCartError("");
+      setCartLocked(false);
+      setCartLoading(false);
     }
   }
 
@@ -708,7 +701,10 @@ function StaffDashboard({ currentUser }) {
   }
 
   useEffect(() => {
-    loadDashboard();
+    const requestId = window.setTimeout(() => {
+      loadDashboard();
+    }, 0);
+    return () => window.clearTimeout(requestId);
   }, []);
 
   async function createAdminCategory(event) {
@@ -2208,13 +2204,9 @@ function HomePage({ categories, products }) {
 
 function ShopPage({ products, categories, addToCart, currentUser }) {
   const [search, setSearch] = useState("");
-  const [activeCategory, setActiveCategory] = useState("All");
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const category = params.get("category");
-    if (category) setActiveCategory(category);
-  }, []);
+  const [activeCategory, setActiveCategory] = useState(
+    () => new URLSearchParams(window.location.search).get("category") || "All"
+  );
 
   const filteredProducts = products.filter((product) => {
     const matchesSearch = product.name
@@ -2301,121 +2293,6 @@ function ShopPage({ products, categories, addToCart, currentUser }) {
     </main>
   );
 }
-
-function CategoriesPage({ categories }) {
-  return (
-    <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-16 lg:px-8">
-      <p className="text-sm font-bold uppercase tracking-widest text-green-700">
-        Find what you need
-      </p>
-      <h1 className="mt-2 text-4xl font-black">Product Categories</h1>
-      <p className="mt-3 text-slate-500">
-        Browse our products by category.
-      </p>
-
-      <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {categories.map((category) => (
-          <Link
-            key={category.id}
-            to={`/shop?category=${encodeURIComponent(category.name)}`}
-            className="group rounded-2xl border border-slate-200 p-8 transition hover:-translate-y-1 hover:border-green-600 hover:shadow-lg"
-          >
-            <span className="text-6xl">
-              {categoryIcons[category.name] || "🚲"}
-            </span>
-            <div className="mt-6 flex items-center justify-between">
-              <h2 className="text-xl font-bold">{category.name}</h2>
-              <ChevronRight className="text-slate-400 group-hover:text-green-700" />
-            </div>
-            <p className="mt-2 text-sm text-slate-500">
-              Explore {category.name.toLowerCase()} products.
-            </p>
-          </Link>
-        ))}
-      </div>
-    </main>
-  );
-}
-
-
-function ProductCard({ product, addToCart, currentUser }) {
-  return (
-    <article className="group overflow-hidden rounded-2xl border border-slate-200 bg-white transition-all duration-300 hover:-translate-y-1 hover:border-green-200 hover:shadow-xl">
-      <Link
-        to={`/product/${product.id}`}
-        className="relative flex h-60 items-center justify-center overflow-hidden bg-slate-50 p-5"
-      >
-        <span
-          className={`absolute left-4 top-4 z-10 rounded-full px-3 py-1.5 text-[10px] font-bold uppercase text-white ${
-            product.stock_qty > 0 ? "bg-green-700" : "bg-red-600"
-          }`}
-        >
-          {product.stock_qty > 0 ? "In Stock" : "Out of Stock"}
-        </span>
-
-        {product.image_url ? (
-          <img
-            src={product.image_url}
-            alt={product.name}
-            className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
-          />
-        ) : (
-          <span className="text-8xl">
-            {product.kind === "bike" ? "🚵" : "⚙️"}
-          </span>
-        )}
-      </Link>
-
-      <div className="p-5">
-        <p className="text-xs font-bold uppercase tracking-wider text-green-700">
-          {product.category}
-        </p>
-
-        <Link to={`/product/${product.id}`}>
-          <h3 className="mt-2 min-h-14 text-lg font-bold leading-snug text-slate-900 transition-colors group-hover:text-green-700">
-            {product.name}
-          </h3>
-        </Link>
-
-        <p className="mt-2 line-clamp-2 min-h-10 text-sm leading-relaxed text-slate-500">
-          {product.description || "Quality bike shop product."}
-        </p>
-
-        <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
-          <div>
-            <p className="text-xs text-slate-400">Price</p>
-            <span className="text-lg font-black text-green-700">
-              {formatPrice(product.price_centavos)}
-            </span>
-          </div>
-
-          {currentUser?.role === "customer" ? (
-  <button
-    disabled={product.stock_qty <= 0}
-    onClick={() => addToCart?.(product)}
-    className="flex items-center gap-2 rounded-full bg-slate-900 px-4 py-3 text-sm font-bold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-slate-300"
-    aria-label={`Add ${product.name} to cart`}
-  >
-    <ShoppingBag size={17} />
-    <span>Add</span>
-  </button>
-) : currentUser ? (
-  <span className="text-xs font-semibold text-slate-400">Customer account required</span>
-) : (
-  <Link
-    to="/login"
-    className="flex items-center gap-2 rounded-full border border-green-700 bg-green-50 px-4 py-3 text-sm font-bold text-green-700 transition hover:bg-green-700 hover:text-white"
-  >
-    <ShoppingBag size={17} />
-    <span>Log in to add</span>
-  </Link>
-)}
-        </div>
-      </div>
-    </article>
-  );
-}
-
 
 function ProductPage({ products, addToCart, currentUser }) {
   const { id } = useParams();
@@ -2665,7 +2542,10 @@ function MyOrdersPage() {
   }
 
   useEffect(() => {
-    loadOrders();
+    const requestId = window.setTimeout(() => {
+      loadOrders();
+    }, 0);
+    return () => window.clearTimeout(requestId);
   }, []);
 
   async function cancelOrder(order) {
@@ -3093,25 +2973,25 @@ function PaymentResultPage({ onPaymentConfirmed, onPaymentUnlocked }) {
   const orderId = params.get("orderId");
   const mayaStatus = params.get("status") || "";
   const [order, setOrder] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(Boolean(orderId));
+  const [error, setError] = useState(
+    orderId ? "" : "The payment return link is missing its order number."
+  );
   const [refreshCount, setRefreshCount] = useState(0);
 
   useEffect(() => {
     let active = true;
 
     if (!orderId) {
-      setError("The payment return link is missing its order number.");
-      setLoading(false);
       return () => {
         active = false;
       };
     }
 
-    setLoading(true);
-    setError("");
-
-    apiRequest(`/orders/${orderId}`)
+    const requestId = window.setTimeout(() => {
+      setLoading(true);
+      setError("");
+      apiRequest(`/orders/${orderId}`)
       .then((result) => {
         if (!active) return;
         setOrder(result.data);
@@ -3127,12 +3007,14 @@ function PaymentResultPage({ onPaymentConfirmed, onPaymentUnlocked }) {
       .catch((err) => {
         if (active) setError(err.message || "Unable to retrieve your order.");
       })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    }, 0);
 
     return () => {
       active = false;
+      window.clearTimeout(requestId);
     };
   }, [orderId, refreshCount, onPaymentConfirmed, onPaymentUnlocked]);
 
@@ -3208,7 +3090,10 @@ function MyRepairsPage() {
   }
 
   useEffect(() => {
-    loadRepairs();
+    const requestId = window.setTimeout(() => {
+      loadRepairs();
+    }, 0);
+    return () => window.clearTimeout(requestId);
   }, []);
 
   async function cancelRepair(booking) {
@@ -3360,8 +3245,6 @@ function ServicesPage({ currentUser }) {
   useEffect(() => {
     let active = true;
     if (!serviceId || !appointmentDate) {
-      setSlots([]);
-      setSelectedSlotId("");
       return () => { active = false; };
     }
 
@@ -3370,9 +3253,10 @@ function ServicesPage({ currentUser }) {
     const from = dayStart > now ? dayStart : now;
     const to = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
 
-    setLoadingSlots(true);
-    setSelectedSlotId("");
-    apiRequest(`/bookings/slots?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}&service_type_id=${encodeURIComponent(serviceId)}`)
+    const requestId = window.setTimeout(() => {
+      setLoadingSlots(true);
+      setSelectedSlotId("");
+      apiRequest(`/bookings/slots?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}&service_type_id=${encodeURIComponent(serviceId)}`)
       .then((result) => {
         if (!active) return;
         const availableSlots = result.data || [];
@@ -3385,8 +3269,12 @@ function ServicesPage({ currentUser }) {
       .finally(() => {
         if (active) setLoadingSlots(false);
       });
+    }, 0);
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+      window.clearTimeout(requestId);
+    };
   }, [serviceId, appointmentDate]);
 
   async function submitBooking(event) {
