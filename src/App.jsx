@@ -2769,7 +2769,7 @@ function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [orderId, setOrderId] = useState("");
-  const [idempotencyKey] = useState(() => {
+  const [idempotencyKey, setIdempotencyKey] = useState(() => {
     const savedKey = localStorage.getItem("bike_shop_checkout_key");
     if (savedKey) return savedKey;
     const newKey = `bike-shop-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -2828,7 +2828,17 @@ function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
 
       window.location.assign(checkoutUrl);
     } catch (err) {
-      setError(err.message || "Unable to start checkout. Please try again.");
+      const message = err.message || "Unable to start checkout. Please try again.";
+      if (message.toLowerCase().includes("expired")) {
+        const newKey = `bike-shop-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        localStorage.setItem("bike_shop_checkout_key", newKey);
+        setIdempotencyKey(newKey);
+        setOrderId("");
+        onCheckoutStarted(false);
+        setError("Your previous checkout expired. Your cart is still saved. Click Proceed to Maya Checkout to create a new order.");
+      } else {
+        setError(message);
+      }
     } finally {
       setLoading(false);
     }
