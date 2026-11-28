@@ -706,26 +706,49 @@ function StaffDashboard({ currentUser }) {
     }
   }
 
-  async function updateBookingStatus(bookingId, status) {
-    const action =
-      status === "confirmed" ? "confirm this booking" : "cancel this booking";
+  async function updateBookingStatus(bookingId, status, finalCostCentavos = null) {
+    const labels = {
+      confirmed: "confirm this booking",
+      in_repair: "start repairing this bike",
+      ready_for_pickup: "mark this repair as ready for pickup",
+      completed: "complete this repair",
+      cancelled: "cancel this booking",
+    };
+    const action = labels[status] || "update this booking";
 
-    if (!window.confirm(`Are you sure you want to ${action}?`)) {
-      return;
-    }
+    if (!window.confirm(`Are you sure you want to ${action}?`)) return;
 
     try {
       setUpdating(bookingId);
-
       await apiRequest(`/bookings/${bookingId}/status`, {
         method: "PATCH",
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({
+          status,
+          ...(finalCostCentavos !== null ? { final_cost_centavos: finalCostCentavos } : {}),
+        }),
       });
-
-      window.alert("Booking updated successfully.");
+      window.alert("Repair booking updated successfully.");
       await loadDashboard();
     } catch (err) {
-      window.alert(err.message || "Unable to update booking.");
+      window.alert(err.message || "Unable to update repair booking.");
+      await loadDashboard();
+    } finally {
+      setUpdating("");
+    }
+  }
+
+  async function markRepairPaymentReceived(bookingId) {
+    if (!window.confirm("Confirm that the customer has paid the repair cost at the shop?")) return;
+    try {
+      setUpdating(bookingId);
+      await apiRequest(`/bookings/${bookingId}/payment`, {
+        method: "PATCH",
+        body: JSON.stringify({ payment_status: "paid" }),
+      });
+      window.alert("Repair payment recorded.");
+      await loadDashboard();
+    } catch (err) {
+      window.alert(err.message || "Unable to record repair payment.");
       await loadDashboard();
     } finally {
       setUpdating("");
@@ -764,7 +787,7 @@ function StaffDashboard({ currentUser }) {
   ).length;
 
   const activeBookings = bookings.filter((booking) =>
-    ["held", "confirmed"].includes(booking.status)
+    ["pending", "confirmed", "in_repair", "ready_for_pickup"].includes(booking.status)
   ).length;
 
   return (
@@ -1011,133 +1034,109 @@ function StaffDashboard({ currentUser }) {
               ) : (
                 <div className="mt-6 space-y-5">
                   {bookings.map((booking) => {
-                    const isHeld = booking.status === "held";
-                    const isConfirmed = booking.status === "confirmed";
-
-                    const holdExpired =
-                      isHeld &&
-                      (!booking.held_until ||
-                        new Date(booking.held_until).getTime() <= Date.now());
-
-                    const canConfirm = isHeld && !holdExpired;
-                    const canCancel = isHeld || isConfirmed;
                     const isUpdating = updating === booking.id;
+                    const canCancel = ["pending", "confirmed"].includes(booking.status);
+
+                    async function requestReadyForPickup() {
+                      const amount = window.prompt("Enter the final repair cost in PHP:", "0");
+                      if (amount === null) return;
+                      const numericAmount = Number(amount);
+                      if (!Number.isFinite(numericAmount) || numericAmount < 0) {
+                        window.alert("Please enter a valid repair cost.");
+                        return;
+                      }
+                      await updateBookingStatus(
+                        booking.id,
+                        "ready_for_pickup",
+                        Math.round(numericAmount * 100)
+                      );
+                    }
 
                     return (
-                      <div
-                        key={booking.id}
-                        className="rounded-xl border border-slate-200 p-5"
-                      >
+                      <div key={booking.id} className="rounded-xl border border-slate-200 p-5">
                         <div className="flex flex-wrap items-start justify-between gap-4">
                           <div>
                             <p className="text-lg font-bold">
-                              {booking.service_slots?.service_types?.name ||
-                                "Repair Service"}
+                              {booking.service_slots?.service_types?.name || "Repair Service"}
                             </p>
-
                             <p className="mt-1 font-semibold text-slate-800">
                               {booking.users?.full_name || "Customer"}
                             </p>
-
                             <p className="text-sm text-slate-500">
                               {booking.users?.email || "No email available"}
                             </p>
                           </div>
-
                           <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-bold capitalize">
-                            {holdExpired
-                              ? "Hold expired"
-                              : booking.status}
+                            {String(booking.status).replaceAll("_", " ")}
                           </span>
                         </div>
 
                         <div className="mt-4 grid gap-3 rounded-lg bg-slate-50 p-4 sm:grid-cols-2">
                           <div>
-                            <p className="text-xs font-semibold uppercase text-slate-500">
-                              Appointment
-                            </p>
-                            <p className="mt-1 font-semibold">
-                              {formatDate(
-                                booking.service_slots?.starts_at
-                              )}
-                            </p>
+                            <p className="text-xs font-semibold uppercase text-slate-500">Appointment</p>
+                            <p className="mt-1 font-semibold">{formatDate(booking.service_slots?.starts_at)}</p>
                           </div>
-
                           <div>
-                            <p className="text-xs font-semibold uppercase text-slate-500">
-                              Booking Created
-                            </p>
-                            <p className="mt-1 font-semibold">
-                              {formatDate(booking.created_at)}
-                            </p>
+                            <p className="text-xs font-semibold uppercase text-slate-500">Booking Created</p>
+                            <p className="mt-1 font-semibold">{formatDate(booking.created_at)}</p>
                           </div>
-
-                          {booking.bikes && (
-                            <div className="sm:col-span-2">
-                              <p className="text-xs font-semibold uppercase text-slate-500">
-                                Customer Bike
-                              </p>
-                              <p className="mt-1 font-semibold">
-                                {booking.bikes.nickname || "Customer Bike"}
-                                {booking.bikes.wheel_size
-                                  ? ` • ${booking.bikes.wheel_size}`
-                                  : ""}
-                                {booking.bikes.frame_size
-                                  ? ` • ${booking.bikes.frame_size}`
-                                  : ""}
-                              </p>
+                          <div>
+                            <p className="text-xs font-semibold uppercase text-slate-500">Customer Bike</p>
+                            <p className="mt-1 font-semibold">{booking.bike_description || booking.bikes?.nickname || "Not provided"}</p>
+                          </div>
+                          <div>
+                            <p className="text-xs font-semibold uppercase text-slate-500">Reported Problem</p>
+                            <p className="mt-1 font-semibold">{booking.problem_description || "Not provided"}</p>
+                          </div>
+                          {booking.final_cost_centavos !== null && booking.final_cost_centavos !== undefined && (
+                            <div>
+                              <p className="text-xs font-semibold uppercase text-slate-500">Final Repair Cost</p>
+                              <p className="mt-1 font-bold text-green-700">{formatMoney(booking.final_cost_centavos)}</p>
                             </div>
                           )}
+                          <div>
+                            <p className="text-xs font-semibold uppercase text-slate-500">Payment</p>
+                            <p className="mt-1 font-semibold capitalize">{booking.payment_status || "unpaid"} · Pay at shop</p>
+                          </div>
                         </div>
 
                         <div className="mt-4">
-                          <p className="mb-3 text-sm font-bold text-slate-700">
-                            Staff Actions
-                          </p>
-
-                          {canConfirm || canCancel ? (
-                            <div className="flex flex-wrap gap-3">
-                              {canConfirm && (
-                                <button
-                                  onClick={() =>
-                                    updateBookingStatus(
-                                      booking.id,
-                                      "confirmed"
-                                    )
-                                  }
-                                  disabled={isUpdating}
-                                  className="rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50"
-                                >
-                                  {isUpdating
-                                    ? "Updating..."
-                                    : "Confirm Booking"}
-                                </button>
-                              )}
-
-                              {canCancel && (
-                                <button
-                                  onClick={() =>
-                                    updateBookingStatus(
-                                      booking.id,
-                                      "cancelled"
-                                    )
-                                  }
-                                  disabled={isUpdating}
-                                  className="rounded-lg bg-red-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-50"
-                                >
-                                  {isUpdating
-                                    ? "Updating..."
-                                    : "Cancel Booking"}
-                                </button>
-                              )}
-                            </div>
-                          ) : (
-                            <p className="text-sm text-slate-500">
-                              {holdExpired
-                                ? "This hold has expired. The customer needs to book another appointment."
-                                : "No further staff actions available."}
-                            </p>
-                          )}
+                          <p className="mb-3 text-sm font-bold text-slate-700">Staff Actions</p>
+                          <div className="flex flex-wrap gap-3">
+                            {booking.status === "pending" && (
+                              <button onClick={() => updateBookingStatus(booking.id, "confirmed")} disabled={isUpdating} className="rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
+                                {isUpdating ? "Updating..." : "Confirm Booking"}
+                              </button>
+                            )}
+                            {booking.status === "confirmed" && (
+                              <button onClick={() => updateBookingStatus(booking.id, "in_repair")} disabled={isUpdating} className="rounded-lg bg-blue-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
+                                {isUpdating ? "Updating..." : "Start Repair"}
+                              </button>
+                            )}
+                            {booking.status === "in_repair" && (
+                              <button onClick={requestReadyForPickup} disabled={isUpdating} className="rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
+                                {isUpdating ? "Updating..." : "Mark Ready & Set Cost"}
+                              </button>
+                            )}
+                            {booking.status === "ready_for_pickup" && booking.payment_status !== "paid" && (
+                              <button onClick={() => markRepairPaymentReceived(booking.id)} disabled={isUpdating} className="rounded-lg bg-amber-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
+                                {isUpdating ? "Updating..." : "Record Payment Received"}
+                              </button>
+                            )}
+                            {booking.status === "ready_for_pickup" && booking.payment_status === "paid" && (
+                              <button onClick={() => updateBookingStatus(booking.id, "completed")} disabled={isUpdating} className="rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
+                                {isUpdating ? "Updating..." : "Complete Repair"}
+                              </button>
+                            )}
+                            {canCancel && (
+                              <button onClick={() => updateBookingStatus(booking.id, "cancelled")} disabled={isUpdating} className="rounded-lg bg-red-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
+                                {isUpdating ? "Updating..." : "Cancel Booking"}
+                              </button>
+                            )}
+                            {!["pending", "confirmed", "in_repair", "ready_for_pickup"].includes(booking.status) && (
+                              <p className="text-sm text-slate-500">No further staff actions available.</p>
+                            )}
+                          </div>
                         </div>
                       </div>
                     );
