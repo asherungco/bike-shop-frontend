@@ -11,6 +11,7 @@ import {
 import {
   Bike,
   Search,
+  ChevronRight,
   ShoppingBag,
   Menu,
   ArrowRight,
@@ -26,6 +27,14 @@ import {
 } from "lucide-react";
 import { apiRequest } from "./services/api.js";
 import { supabase } from "./supabase.js";
+
+const categoryIcons = {
+  Bikes: "🚵",
+  "Wheels & Tires": "🛞",
+  Brakes: "⚙️",
+  Drivetrain: "⛓️",
+  Accessories: "🪖",
+};
 
 function formatPrice(priceCentavos) {
   return new Intl.NumberFormat("en-PH", {
