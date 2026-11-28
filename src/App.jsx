@@ -422,8 +422,9 @@ function App() {
         return;
       }
 
-      if (nextQuantity > Number(item.stock_qty)) {
-        window.alert(`Only ${item.stock_qty} unit(s) are currently available.`);
+      const availableStock = Number(item.available_stock_qty ?? item.stock_qty ?? 0);
+      if (nextQuantity > availableStock) {
+        window.alert(`Only ${availableStock} unit(s) are currently available.`);
         return;
       }
 
@@ -2527,8 +2528,8 @@ function CartPage({ cart, cartLoading, cartError, cartLocked, updateQuantity, re
                     {formatPrice(item.price_centavos)}
                   </p>
                   <p className="mt-1 text-xs text-slate-500">
-                    {item.stock_qty > 0
-                      ? `${item.stock_qty} currently available`
+                    {(item.available_stock_qty ?? item.stock_qty) > 0
+                      ? `${item.available_stock_qty ?? item.stock_qty} currently available`
                       : "Currently unavailable"}
                   </p>
                   <div className="mt-3 flex items-center gap-3">
@@ -2543,7 +2544,7 @@ function CartPage({ cart, cartLoading, cartError, cartLocked, updateQuantity, re
                     <span className="min-w-5 text-center font-bold">{item.quantity}</span>
                     <button
                       onClick={() => updateQuantity(item.id, 1)}
-                      disabled={cartLocked || item.quantity >= Number(item.stock_qty || 0)}
+                      disabled={cartLocked || item.quantity >= Number(item.available_stock_qty ?? item.stock_qty ?? 0)}
                       className="rounded-lg border p-1.5 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                       aria-label={`Increase ${item.name} quantity`}
                     >
