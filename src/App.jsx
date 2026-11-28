@@ -567,6 +567,28 @@ function App() {
               }
             />
 
+            <Route
+              path="/checkout"
+              element={
+                currentUser?.role === "customer" ? (
+                  <CheckoutPage cart={cart} currentUser={currentUser} />
+                ) : (
+                  <Navigate to={currentUser ? "/dashboard" : "/login"} replace />
+                )
+              }
+            />
+
+            <Route
+              path="/payment/result"
+              element={
+                currentUser?.role === "customer" ? (
+                  <PaymentResultPage onPaymentConfirmed={setCart} />
+                ) : (
+                  <Navigate to={currentUser ? "/dashboard" : "/login"} replace />
+                )
+              }
+            />
+
             <Route path="/services" element={<ServicesPage />} />
 
             <Route
@@ -2146,14 +2168,351 @@ function CartPage({ cart, cartLoading, cartError, updateQuantity, removeFromCart
             <p className="mt-4 text-xs text-slate-400">
               Delivery fees, if applicable, will be calculated during checkout.
             </p>
-            <button
-              disabled
-              className="mt-6 w-full cursor-not-allowed rounded-full bg-slate-300 px-6 py-4 font-bold text-white"
+            <Link
+              to="/checkout"
+              className="mt-6 block w-full rounded-full bg-green-700 px-6 py-4 text-center font-bold text-white transition hover:bg-green-800"
             >
-              Checkout (Next Phase)
-            </button>
+              Proceed to Checkout
+            </Link>
           </div>
         </div>
+      )}
+    </main>
+  );
+}
+
+function CheckoutPage({ cart, currentUser }) {
+  const navigate = useNavigate();
+  const [fulfillmentType, setFulfillmentType] = useState("store_pickup");
+  const [shippingName, setShippingName] = useState(currentUser?.full_name || "");
+  const [shippingPhone, setShippingPhone] = useState("");
+  const [shippingAddress, setShippingAddress] = useState("");
+  const [shippingCity, setShippingCity] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [orderId, setOrderId] = useState("");
+  const [idempotencyKey] = useState(() => {
+    const savedKey = localStorage.getItem("bike_shop_checkout_key");
+    if (savedKey) return savedKey;
+    const newKey = `bike-shop-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    localStorage.setItem("bike_shop_checkout_key", newKey);
+    return newKey;
+  });
+
+  const subtotal = cart.reduce(
+    (total, item) => total + Number(item.price_centavos || 0) * item.quantity,
+    0
+  );
+
+  async function handleCheckout(event) {
+    event.preventDefault();
+    setLoading(true);
+    setError("");
+
+    try {
+      let activeOrderId = orderId;
+
+      if (!activeOrderId) {
+        const orderResponse = await apiRequest("/orders/checkout", {
+          method: "POST",
+          body: JSON.stringify({
+            fulfillment_type: fulfillmentType,
+            shipping_fee_centavos: 0,
+            idempotency_key: idempotencyKey,
+            ...(fulfillmentType === "delivery"
+              ? {
+                  shipping_name: shippingName.trim(),
+                  shipping_phone: shippingPhone.trim(),
+                  shipping_address: shippingAddress.trim(),
+                  shipping_city: shippingCity.trim(),
+                }
+              : {}),
+          }),
+        });
+
+        activeOrderId = orderResponse.data?.order_id;
+        if (!activeOrderId) {
+          throw new Error("The order was created, but no order number was returned.");
+        }
+        setOrderId(activeOrderId);
+      }
+
+      const paymentResponse = await apiRequest(
+        `/payments/orders/${activeOrderId}/checkout`,
+        { method: "POST" }
+      );
+
+      const checkoutUrl = paymentResponse.data?.checkout_url;
+      if (!checkoutUrl) {
+        throw new Error("Maya did not return a checkout link. Please try again.");
+      }
+
+      window.location.assign(checkoutUrl);
+    } catch (err) {
+      setError(err.message || "Unable to start checkout. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (cart.length === 0 && !orderId) {
+    return (
+      <main className="mx-auto min-h-[60vh] max-w-3xl px-6 py-20 text-center">
+        <h1 className="text-3xl font-black">Your cart is empty</h1>
+        <p className="mt-3 text-slate-500">Add products before checking out.</p>
+        <Link to="/shop" className="mt-6 inline-flex rounded-full bg-green-700 px-7 py-3 font-bold text-white">
+          Browse Products
+        </Link>
+      </main>
+    );
+  }
+
+  return (
+    <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-12 lg:px-8">
+      <button
+        type="button"
+        onClick={() => navigate("/cart")}
+        className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-green-700"
+      >
+        <ArrowLeft size={17} /> Back to Cart
+      </button>
+
+      <h1 className="text-4xl font-black">Checkout</h1>
+      <p className="mt-2 text-slate-500">Choose how you want to receive your order.</p>
+
+      <form onSubmit={handleCheckout} className="mt-8 grid gap-8 lg:grid-cols-[1fr_380px]">
+        <div className="space-y-6">
+          <section className="rounded-2xl border border-slate-200 p-6">
+            <h2 className="text-xl font-black">Fulfillment Method</h2>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <label className={`cursor-pointer rounded-xl border p-4 ${fulfillmentType === "store_pickup" ? "border-green-700 bg-green-50" : "border-slate-200"}`}>
+                <input
+                  type="radio"
+                  name="fulfillment"
+                  value="store_pickup"
+                  checked={fulfillmentType === "store_pickup"}
+                  onChange={() => setFulfillmentType("store_pickup")}
+                  className="mr-2 accent-green-700"
+                />
+                <span className="font-bold">Store Pickup</span>
+                <p className="mt-2 text-sm text-slate-500">Pick up your order at the shop.</p>
+              </label>
+              <label className={`cursor-pointer rounded-xl border p-4 ${fulfillmentType === "delivery" ? "border-green-700 bg-green-50" : "border-slate-200"}`}>
+                <input
+                  type="radio"
+                  name="fulfillment"
+                  value="delivery"
+                  checked={fulfillmentType === "delivery"}
+                  onChange={() => setFulfillmentType("delivery")}
+                  className="mr-2 accent-green-700"
+                />
+                <span className="font-bold">Delivery</span>
+                <p className="mt-2 text-sm text-slate-500">Have your order delivered to your address.</p>
+              </label>
+            </div>
+          </section>
+
+          {fulfillmentType === "delivery" && (
+            <section className="rounded-2xl border border-slate-200 p-6">
+              <h2 className="text-xl font-black">Delivery Details</h2>
+              <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                <label className="text-sm font-semibold text-slate-700">
+                  Full Name
+                  <input
+                    value={shippingName}
+                    onChange={(event) => setShippingName(event.target.value)}
+                    required
+                    minLength={2}
+                    maxLength={120}
+                    className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-700"
+                    placeholder="Your full name"
+                  />
+                </label>
+                <label className="text-sm font-semibold text-slate-700">
+                  Contact Number
+                  <input
+                    value={shippingPhone}
+                    onChange={(event) => setShippingPhone(event.target.value)}
+                    required
+                    minLength={7}
+                    maxLength={30}
+                    className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-700"
+                    placeholder="09XX XXX XXXX"
+                  />
+                </label>
+                <label className="text-sm font-semibold text-slate-700 sm:col-span-2">
+                  Complete Address
+                  <textarea
+                    value={shippingAddress}
+                    onChange={(event) => setShippingAddress(event.target.value)}
+                    required
+                    minLength={5}
+                    maxLength={300}
+                    rows={3}
+                    className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-700"
+                    placeholder="House number, street, barangay"
+                  />
+                </label>
+                <label className="text-sm font-semibold text-slate-700 sm:col-span-2">
+                  City / Municipality
+                  <input
+                    value={shippingCity}
+                    onChange={(event) => setShippingCity(event.target.value)}
+                    required
+                    minLength={2}
+                    maxLength={100}
+                    className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-700"
+                    placeholder="City or municipality"
+                  />
+                </label>
+              </div>
+            </section>
+          )}
+
+          {error && (
+            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+              {error}
+            </div>
+          )}
+        </div>
+
+        <aside className="h-fit rounded-2xl border border-slate-200 p-6">
+          <h2 className="text-xl font-black">Order Summary</h2>
+          <div className="mt-5 space-y-4">
+            {cart.map((item) => (
+              <div key={item.id} className="flex justify-between gap-4 text-sm">
+                <div>
+                  <p className="font-semibold">{item.name}</p>
+                  <p className="text-slate-500">Qty: {item.quantity}</p>
+                </div>
+                <p className="font-bold">{formatPrice(Number(item.price_centavos || 0) * item.quantity)}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-5 space-y-3 border-t pt-5 text-sm">
+            <div className="flex justify-between">
+              <span className="text-slate-500">Subtotal</span>
+              <span className="font-bold">{formatPrice(subtotal)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Delivery Fee</span>
+              <span className="font-bold">{formatPrice(0)}</span>
+            </div>
+            <div className="flex justify-between border-t pt-4">
+              <span className="font-bold">Total</span>
+              <span className="text-xl font-black text-green-700">{formatPrice(subtotal)}</span>
+            </div>
+          </div>
+          <button
+            type="submit"
+            disabled={loading || (!orderId && cart.length === 0)}
+            className="mt-6 w-full rounded-full bg-green-700 px-6 py-4 font-bold text-white transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {loading ? "Connecting to Maya..." : orderId ? "Retry Maya Checkout" : "Proceed to Maya Checkout"}
+          </button>
+          <p className="mt-3 text-center text-xs text-slate-400">
+            Your order is reserved for 30 minutes while payment is pending.
+          </p>
+        </aside>
+      </form>
+    </main>
+  );
+}
+
+function PaymentResultPage({ onPaymentConfirmed }) {
+  const navigate = useNavigate();
+  const params = new URLSearchParams(window.location.search);
+  const orderId = params.get("orderId");
+  const mayaStatus = params.get("status") || "";
+  const [order, setOrder] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [refreshCount, setRefreshCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+
+    if (!orderId) {
+      setError("The payment return link is missing its order number.");
+      setLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    setLoading(true);
+    setError("");
+
+    apiRequest(`/orders/${orderId}`)
+      .then((result) => {
+        if (!active) return;
+        setOrder(result.data);
+        if (result.data?.status === "paid") {
+          localStorage.removeItem("bike_shop_checkout_key");
+          onPaymentConfirmed([]);
+        } else if (["cancelled", "expired"].includes(result.data?.status)) {
+          localStorage.removeItem("bike_shop_checkout_key");
+        }
+      })
+      .catch((err) => {
+        if (active) setError(err.message || "Unable to retrieve your order.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [orderId, refreshCount, onPaymentConfirmed]);
+
+  const paid = order?.status === "paid";
+  const failed = ["cancelled", "expired"].includes(order?.status);
+
+  return (
+    <main className="mx-auto min-h-[70vh] max-w-3xl px-6 py-20 text-center">
+      {loading ? (
+        <div className="py-16">
+          <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-slate-200 border-t-green-700" />
+          <p className="mt-5 font-semibold text-slate-600">Checking your payment...</p>
+        </div>
+      ) : error ? (
+        <>
+          <h1 className="text-3xl font-black text-red-700">Unable to verify payment</h1>
+          <p className="mt-3 text-slate-500">{error}</p>
+          <button onClick={() => setRefreshCount((value) => value + 1)} className="mt-6 rounded-full bg-green-700 px-7 py-3 font-bold text-white">Try Again</button>
+        </>
+      ) : paid ? (
+        <>
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-green-100 text-4xl text-green-700">✓</div>
+          <h1 className="mt-6 text-3xl font-black">Payment Successful!</h1>
+          <p className="mt-3 text-slate-500">Your payment has been confirmed by Maya.</p>
+          <div className="mt-8 rounded-2xl border border-slate-200 p-6 text-left">
+            <p className="text-sm text-slate-500">Order Number</p>
+            <p className="mt-1 break-all font-bold">{order.order_number || order.id}</p>
+            <p className="mt-4 text-sm text-slate-500">Total Paid</p>
+            <p className="mt-1 text-2xl font-black text-green-700">{formatPrice(order.total_centavos)}</p>
+          </div>
+          <button onClick={() => navigate("/shop")} className="mt-7 rounded-full bg-green-700 px-8 py-3 font-bold text-white">Continue Shopping</button>
+        </>
+      ) : failed ? (
+        <>
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-red-100 text-4xl text-red-700">×</div>
+          <h1 className="mt-6 text-3xl font-black">Payment Not Completed</h1>
+          <p className="mt-3 text-slate-500">Your order was not paid. Your cart items are still available.</p>
+          <button onClick={() => navigate("/checkout")} className="mt-7 rounded-full bg-green-700 px-8 py-3 font-bold text-white">Try Checkout Again</button>
+        </>
+      ) : (
+        <>
+          <h1 className="text-3xl font-black">Payment Is Being Verified</h1>
+          <p className="mt-3 text-slate-500">
+            {mayaStatus === "success"
+              ? "Maya returned a successful payment response. We're waiting for the verified webhook confirmation."
+              : "We're waiting for Maya to confirm the final payment result. Please do not pay again yet."}
+          </p>
+          <p className="mt-3 text-sm text-slate-400">Order: {order?.order_number || order?.id || orderId}</p>
+          <button onClick={() => setRefreshCount((value) => value + 1)} className="mt-7 rounded-full bg-green-700 px-8 py-3 font-bold text-white">Refresh Payment Status</button>
+        </>
       )}
     </main>
   );
