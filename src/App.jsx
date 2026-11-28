@@ -911,6 +911,21 @@ function StaffDashboard({ currentUser }) {
     }
   }
 
+  async function markOrderRefundCompleted(paymentId) {
+    if (!window.confirm("Have you completed the refund in your Maya account?")) return;
+    try {
+      setUpdating(paymentId);
+      await apiRequest(`/operations/payments/${paymentId}/refund`, { method: "PATCH" });
+      window.alert("Refund marked as completed.");
+      await loadDashboard();
+    } catch (err) {
+      window.alert(err.message || "Unable to update refund status.");
+      await loadDashboard();
+    } finally {
+      setUpdating("");
+    }
+  }
+
   async function updateOrderStatus(orderId, status) {
     const labels = {
       processing: "start processing this order",
@@ -1212,11 +1227,33 @@ function StaffDashboard({ currentUser }) {
                           </div>
                         </div>
 
+                        <div className="mt-4 text-sm text-slate-500">
+                          Payment: <span className="font-semibold capitalize text-slate-700">{order.payments?.[0]?.status || "Not started"}</span>
+                  {order.payments?.some((payment) => payment.refund_status === "pending") && <span className="ml-2 font-bold text-amber-700">Refund pending</span>}
+                  {order.payments?.some((payment) => payment.refund_status === "refunded") && <span className="ml-2 font-bold text-green-700">Refund completed</span>}
+                          {order.payments?.some((payment) => payment.refund_status === "pending") && (
+                            <span className="ml-2 font-bold text-amber-700">Refund pending</span>
+                          )}
+                          {order.payments?.some((payment) => payment.refund_status === "refunded") && (
+                            <span className="ml-2 font-bold text-green-700">Refund completed</span>
+                          )}
+                        </div>
+
                         <div className="mt-4">
                           <p className="mb-3 text-sm font-bold text-slate-700">
                             Staff Actions
                           </p>
 
+                          {currentUser.role === "admin" && order.status === "cancelled" && order.payments?.filter((payment) => payment.provider === "maya" && payment.status === "paid" && payment.refund_status === "pending").map((payment) => (
+                            <button
+                              key={payment.id}
+                              onClick={() => markOrderRefundCompleted(payment.id)}
+                              disabled={isUpdating}
+                              className="mb-3 rounded-lg bg-amber-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-50"
+                            >
+                              {isUpdating ? "Updating..." : "Mark Maya Refund Completed"}
+                            </button>
+                          ))}
                           {actions.length > 0 ? (
                             <div className="flex flex-wrap gap-3">
                               {actions.map((action) => (
