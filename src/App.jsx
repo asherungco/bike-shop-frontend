@@ -2790,6 +2790,27 @@ function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
     return newKey;
   });
 
+  useEffect(() => {
+    let active = true;
+    apiRequest("/orders?status=pending_payment&limit=10")
+      .then((result) => {
+        if (!active) return;
+        const pendingOrder = (result.data || []).find(
+          (order) => order.expires_at && new Date(order.expires_at).getTime() > Date.now()
+        );
+        if (!pendingOrder) return;
+        setOrderId(pendingOrder.id);
+        setFulfillmentType(pendingOrder.fulfillment_type || "store_pickup");
+        setShippingName(pendingOrder.shipping_name || currentUser?.full_name || "");
+        setShippingPhone(pendingOrder.shipping_phone || "");
+        setShippingAddress(pendingOrder.shipping_address || "");
+        setShippingCity(pendingOrder.shipping_city || "");
+        onCheckoutStarted(true);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [currentUser?.full_name, onCheckoutStarted]);
+
   const subtotal = cart.reduce(
     (total, item) => total + Number(item.price_centavos || 0) * item.quantity,
     0
@@ -2893,6 +2914,7 @@ function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
                   name="fulfillment"
                   value="store_pickup"
                   checked={fulfillmentType === "store_pickup"}
+                  disabled={Boolean(orderId)}
                   onChange={() => setFulfillmentType("store_pickup")}
                   className="mr-2 accent-green-700"
                 />
@@ -2905,6 +2927,7 @@ function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
                   name="fulfillment"
                   value="delivery"
                   checked={fulfillmentType === "delivery"}
+                  disabled={Boolean(orderId)}
                   onChange={() => setFulfillmentType("delivery")}
                   className="mr-2 accent-green-700"
                 />
@@ -2922,6 +2945,7 @@ function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
                   Full Name
                   <input
                     value={shippingName}
+                    disabled={Boolean(orderId)}
                     onChange={(event) => setShippingName(event.target.value)}
                     required
                     minLength={2}
@@ -2934,6 +2958,7 @@ function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
                   Contact Number
                   <input
                     value={shippingPhone}
+                    disabled={Boolean(orderId)}
                     onChange={(event) => setShippingPhone(event.target.value)}
                     required
                     minLength={7}
@@ -2946,6 +2971,7 @@ function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
                   Complete Address
                   <textarea
                     value={shippingAddress}
+                    disabled={Boolean(orderId)}
                     onChange={(event) => setShippingAddress(event.target.value)}
                     required
                     minLength={5}
@@ -2959,6 +2985,7 @@ function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
                   City / Municipality
                   <input
                     value={shippingCity}
+                    disabled={Boolean(orderId)}
                     onChange={(event) => setShippingCity(event.target.value)}
                     required
                     minLength={2}
