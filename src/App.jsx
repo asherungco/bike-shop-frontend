@@ -911,10 +911,10 @@ function StaffDashboard({ currentUser }) {
     }
   }
 
-  async function markOrderRefundCompleted(paymentId) {
+  async function markOrderRefundCompleted(paymentId, orderId) {
     if (!window.confirm("Have you completed the refund in your Maya account?")) return;
     try {
-      setUpdating(paymentId);
+      setUpdating(orderId);
       await apiRequest(`/operations/payments/${paymentId}/refund`, { method: "PATCH" });
       window.alert("Refund marked as completed.");
       await loadDashboard();
@@ -1245,7 +1245,7 @@ function StaffDashboard({ currentUser }) {
                           {currentUser.role === "admin" && order.status === "cancelled" && order.payments?.filter((payment) => payment.provider === "maya" && payment.status === "paid" && payment.refund_status === "pending").map((payment) => (
                             <button
                               key={payment.id}
-                              onClick={() => markOrderRefundCompleted(payment.id)}
+                              onClick={() => markOrderRefundCompleted(payment.id, order.id)}
                               disabled={isUpdating}
                               className="mb-3 rounded-lg bg-amber-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-50"
                             >
