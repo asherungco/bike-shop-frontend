@@ -2353,7 +2353,7 @@ function ProductCard({ product, addToCart, currentUser }) {
             </span>
           </div>
 
-          {currentUser ? (
+          {currentUser?.role === "customer" ? (
   <button
     disabled={product.stock_qty <= 0}
     onClick={() => addToCart?.(product)}
@@ -2363,6 +2363,8 @@ function ProductCard({ product, addToCart, currentUser }) {
     <ShoppingBag size={17} />
     <span>Add</span>
   </button>
+) : currentUser ? (
+  <span className="text-xs font-semibold text-slate-400">Customer account required</span>
 ) : (
   <Link
     to="/login"
@@ -2379,7 +2381,7 @@ function ProductCard({ product, addToCart, currentUser }) {
 }
 
 
-function ProductPage({ products, addToCart }) {
+function ProductPage({ products, addToCart, currentUser }) {
   const { id } = useParams();
   const navigate = useNavigate();
 
@@ -2449,14 +2451,23 @@ function ProductPage({ products, addToCart }) {
             </p>
           </div>
 
-          <button
-            disabled={product.stock_qty <= 0}
-            onClick={() => addToCart(product)}
-            className="mt-8 flex w-full items-center justify-center gap-3 rounded-full bg-green-700 px-8 py-4 font-bold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-slate-300 md:w-auto"
-          >
-            <ShoppingBag size={20} />
-            Add to Cart
-          </button>
+          {currentUser?.role === "customer" ? (
+            <button
+              disabled={product.stock_qty <= 0}
+              onClick={() => addToCart(product)}
+              className="mt-8 flex w-full items-center justify-center gap-3 rounded-full bg-green-700 px-8 py-4 font-bold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-slate-300 md:w-auto"
+            >
+              <ShoppingBag size={20} />
+              Add to Cart
+            </button>
+          ) : currentUser ? (
+            <p className="mt-8 text-sm font-semibold text-slate-500">Shopping cart is available to customer accounts.</p>
+          ) : (
+            <Link to="/login" className="mt-8 inline-flex items-center gap-3 rounded-full bg-green-700 px-8 py-4 font-bold text-white hover:bg-green-800">
+              <ShoppingBag size={20} />
+              Sign in to Add to Cart
+            </Link>
+          )}
         </div>
       </div>
     </main>
