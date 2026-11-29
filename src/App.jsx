@@ -715,10 +715,10 @@ function StaffDashboard({ currentUser, onProductChanged }) {
       const bookingPages = bookingResponse.pagination?.pages || 1;
       const [remainingOrderPages, remainingBookingPages] = await Promise.all([
         Promise.all(Array.from({ length: Math.max(0, orderPages - 1) }, (_, index) =>
-          apiRequest(`/operations/orders?limit=100&page=${index + 2}&archived=${ordersShowArchived}`)
+          apiRequest(`/operations/orders?limit=100&page=${index + 2}&archived=false`)
         )),
         Promise.all(Array.from({ length: Math.max(0, bookingPages - 1) }, (_, index) =>
-          apiRequest(`/bookings?limit=100&page=${index + 2}&archived=${bookingsShowArchived}`)
+          apiRequest(`/bookings?limit=100&page=${index + 2}&archived=false`)
         )),
       ]);
       const allOrders = [ ...(orderResponse.data || []), ...remainingOrderPages.flatMap((page) => page.data || []) ];
