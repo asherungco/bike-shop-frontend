@@ -2461,7 +2461,7 @@ function HomePage({ categories, products }) {
 
           <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {products.slice(0, 4).map((product) => (
-              <ProductCard key={product.id} product={product} />
+              <ProductCard key={product.id} product={product} showCartAction={false} />
             ))}
           </div>
         </div>
@@ -2562,7 +2562,7 @@ function ShopPage({ products, categories, addToCart, currentUser }) {
   );
 }
 
-function ProductCard({ product, addToCart, currentUser }) {
+function ProductCard({ product, addToCart, currentUser, showCartAction = true }) {
   return (
     <article className="group overflow-hidden rounded-2xl border border-slate-200 bg-white transition-all duration-300 hover:-translate-y-1 hover:border-green-200 hover:shadow-xl">
       <Link
@@ -2613,7 +2613,7 @@ function ProductCard({ product, addToCart, currentUser }) {
             </span>
           </div>
 
-          {currentUser?.role === "customer" ? (
+          {showCartAction && currentUser?.role === "customer" ? (
             <button
               disabled={product.stock_qty <= 0}
               onClick={() => addToCart?.(product)}
@@ -2623,7 +2623,7 @@ function ProductCard({ product, addToCart, currentUser }) {
               <ShoppingBag size={17} />
               <span>Add</span>
             </button>
-          ) : !currentUser ? (
+          ) : showCartAction && !currentUser ? (
             <Link
               to="/login"
               className="flex items-center gap-2 rounded-full border border-green-700 bg-green-50 px-4 py-3 text-sm font-bold text-green-700 transition hover:bg-green-700 hover:text-white"
