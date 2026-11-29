@@ -1818,13 +1818,15 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                           </td>
 
                           <td className="p-3">
-                            {!product.is_active
-                              ? "Inactive"
-                              : product.stock_qty === 0
-                                ? "Out of stock"
-                                : product.stock_qty <= 5
-                                  ? "Low stock"
-                                  : "Available"}
+                            <span className={`inline-flex rounded-full px-3 py-1.5 text-xs font-bold ${!product.is_active ? "bg-slate-100 text-slate-600" : Number(product.stock_qty) <= 0 ? "bg-red-100 text-red-700" : Number(product.stock_qty) <= 5 ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800"}`}>
+                              {!product.is_active
+                                ? "Inactive"
+                                : Number(product.stock_qty) <= 0
+                                  ? "Out of stock"
+                                  : Number(product.stock_qty) <= 5
+                                    ? "Low stock"
+                                    : "Available"}
+                            </span>
                           </td>
                           {currentUser.role === "admin" && (
                             <td className="p-3">
