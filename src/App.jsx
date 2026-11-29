@@ -685,8 +685,6 @@ function StaffDashboard({ currentUser, onProductChanged }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [updating, setUpdating] = useState("");
-  const [ordersShowArchived, setOrdersShowArchived] = useState(false);
-  const [bookingsShowArchived, setBookingsShowArchived] = useState(false);
 
   const formatMoney = (centavos) =>
     new Intl.NumberFormat("en-PH", {
@@ -704,8 +702,8 @@ function StaffDashboard({ currentUser, onProductChanged }) {
 
       const [orderResponse, bookingResponse, inventoryResponse, customerResponse, categoryResponse, staffResponse] =
         await Promise.all([
-          apiRequest(`/operations/orders?limit=100&page=1&archived=${ordersShowArchived}`),
-          apiRequest(`/bookings?limit=100&page=1&archived=${bookingsShowArchived}`),
+          apiRequest(`/operations/orders?limit=100&page=1&archived=false`),
+          apiRequest(`/bookings?limit=100&page=1&archived=false`),
           apiRequest("/operations/inventory"),
           apiRequest("/operations/customers"),
           apiRequest("/categories"),
@@ -746,7 +744,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
       loadDashboard();
     }, 0);
     return () => window.clearTimeout(requestId);
-  }, [ordersShowArchived, bookingsShowArchived]);
+  }, []);
 
   async function createStaffAccount(event) {
     event.preventDefault();
@@ -1253,7 +1251,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-bold">{orders.length} {ordersShowArchived ? "archived" : "active"} orders</span>
+                  <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-bold">{orders.length} active orders</span>
                   
                 </div>
               </div>
@@ -1507,7 +1505,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-bold">{bookings.length} {bookingsShowArchived ? "archived" : "active"} bookings</span>
+                  <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-bold">{bookings.length} active bookings</span>
                   
                 </div>
               </div>
