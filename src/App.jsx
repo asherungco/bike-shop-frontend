@@ -1151,12 +1151,12 @@ function StaffDashboard({ currentUser, onProductChanged }) {
   ).length;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-100 via-white to-green-50/60 px-3 py-5 sm:px-5 sm:py-8 md:px-6">
+    <div className="min-h-screen bg-[#f4f6f8] px-3 py-5 sm:px-5 sm:py-8 md:px-6">
       <div className="mx-auto max-w-7xl">
         {/* HEADER */}
-        <div className="flex flex-col gap-5 rounded-3xl bg-gradient-to-r from-slate-950 via-slate-900 to-green-950 p-5 text-white shadow-xl sm:flex-row sm:items-center sm:justify-between sm:p-8">
+        <div className="relative isolate flex flex-col gap-5 overflow-hidden rounded-[2rem] border border-slate-800 bg-[#101b1a] p-6 text-white shadow-xl sm:flex-row sm:items-center sm:justify-between sm:p-9">
           <div>
-            <p className="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-green-300">Bike Shop Operations</p>
+            <p className="mb-3 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-emerald-300"><span className="h-2 w-2 rounded-full bg-emerald-400" /> Bike Shop Operations</p>
             <h1 className="text-2xl font-black text-white sm:text-3xl">
               {currentUser.role === "admin" ? "Admin Dashboard" : "Staff Dashboard"}
             </h1>
@@ -1179,7 +1179,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
           </button>
         </div>
 
-        <nav className="mt-5 flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm sm:mt-7 sm:p-3" aria-label={currentUser.role === "admin" ? "Admin dashboard sections" : "Staff dashboard sections"}>
+        <nav className="mt-5 grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm sm:mt-7 sm:grid-cols-3 sm:p-3 lg:grid-cols-6" aria-label={currentUser.role === "admin" ? "Admin dashboard sections" : "Staff dashboard sections"}>
           {[
             { id: "overview", label: "Overview" },
             { id: "orders", label: "Customer Orders" },
@@ -1189,7 +1189,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
             { id: "customers", label: "Customers" },
             ...(currentUser.role === "admin" ? [{ id: "staff", label: "Staff Management" }] : []),
           ].map((item) => (
-            <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} className={`shrink-0 whitespace-nowrap rounded-xl px-4 py-3 text-sm font-bold transition ${activeSection === item.id ? "bg-green-700 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}>
+            <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} className={`w-full rounded-xl px-3 py-3 text-left text-sm font-bold transition sm:px-4 ${activeSection === item.id ? "bg-[#14231f] text-white shadow-sm" : "text-slate-600 hover:bg-emerald-50 hover:text-emerald-800"}`}>
               {item.label}
             </button>
           ))}
@@ -1212,8 +1212,8 @@ function StaffDashboard({ currentUser, onProductChanged }) {
         ) : (
           <>
             {activeSection === "overview" && (
-              <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:p-6">
+              <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] transition hover:-translate-y-1 hover:shadow-lg">
                 <p className="text-sm text-slate-500">Total Orders</p>
                 <p className="mt-2 text-3xl font-black">
                   {orders.length}
@@ -1246,7 +1246,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
 
 
             {activeSection === "orders" && (
-            <section className="mt-10 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            <section className="mt-8 rounded-[1.75rem] border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-7">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-2xl font-bold text-slate-900">
@@ -1424,7 +1424,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
 
 
             {activeSection === "pos" && currentUser.role !== "admin" && (
-            <section className="mt-8 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            <section className="mt-8 rounded-[1.75rem] border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-7">
               <div>
                 <h2 className="text-2xl font-bold text-slate-900">Point of Sale</h2>
                 <p className="mt-1 text-sm text-slate-500">Create an in-store cash sale for a registered customer.</p>
@@ -2190,18 +2190,18 @@ const navLinks = [
 
   return (
     <>
-      <div className="bg-green-700 px-4 py-2 text-center text-sm text-white">
+      <div className="bg-[#14231f] px-4 py-2 text-center text-[11px] font-semibold tracking-wide text-emerald-100 sm:text-xs">
         Your next ride starts here. Discover your perfect bike!
       </div>
 
-      <header className="sticky top-0 z-50 border-b border-slate-100 bg-white">
+      <header className="sticky top-0 z-50 border-b border-slate-200/70 bg-white/95 shadow-[0_2px_14px_rgba(15,23,42,0.035)] backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 lg:px-8">
           <Link to="/" className="flex items-center gap-2">
-            <div className="rounded-xl bg-green-700 p-2 text-white">
+            <div className="rounded-xl bg-[#14231f] p-2.5 text-white shadow-lg shadow-emerald-950/15">
               <Bike size={25} />
             </div>
             <div>
-              <span className="text-xl font-black tracking-tight">
+              <span className="text-xl font-black tracking-tight text-slate-950">
                 BIKE<span className="text-green-700">SHOP</span>
               </span>
               <p className="text-[10px] font-medium tracking-[3px] text-slate-400">
@@ -2210,7 +2210,7 @@ const navLinks = [
             </div>
           </Link>
 
-          <nav className="hidden items-center gap-8 text-sm font-semibold md:flex">
+          <nav className="hidden items-center gap-8 text-[13px] font-bold text-slate-600 md:flex">
             {navLinks.map((link) => (
               <Link
                 key={link.path}
@@ -2333,8 +2333,8 @@ const navLinks = [
 function HomePage({ categories, products, currentUser }) {
   return (
     <main>
-      <section className="overflow-hidden bg-slate-950 text-white">
-        <div className="mx-auto grid max-w-7xl items-center gap-10 px-6 py-20 md:grid-cols-2 md:py-28 lg:px-8">
+      <section className="relative isolate overflow-hidden bg-[#101b1a] text-white">
+        <div className="mx-auto grid max-w-7xl items-center gap-10 px-6 py-16 md:grid-cols-[1fr_0.95fr] md:py-24 lg:px-8">
           <div>
             <span className="inline-block rounded-full border border-green-500/40 bg-green-500/10 px-4 py-2 text-xs font-bold uppercase tracking-widest text-green-400">
               Built for every adventure
@@ -2382,20 +2382,18 @@ function HomePage({ categories, products, currentUser }) {
             </div>
           </div>
 
-          <div className="flex min-h-72 items-center justify-center rounded-3xl border border-white/10 bg-gradient-to-br from-green-900 to-slate-900 p-8">
-            <div className="text-center">
-              <div className="text-[150px] leading-none md:text-[200px]">
-                🚵
-              </div>
-              <p className="mt-5 text-sm font-bold tracking-[4px] text-green-400">
-                RIDE BEYOND LIMITS
-              </p>
+          <div className="relative min-h-[320px] overflow-hidden rounded-[2rem] border border-white/10 bg-slate-900 shadow-2xl shadow-black/30 md:min-h-[440px]">
+            <img src="https://images.unsplash.com/photo- bikes-placeholder" alt="" className="absolute inset-0 h-full w-full object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/10 to-slate-950/10" />
+            <div className="absolute bottom-0 left-0 p-7 sm:p-9">
+              <span className="rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-white backdrop-blur">Built for the ride</span>
+              <p className="mt-4 max-w-sm text-2xl font-black leading-tight text-white sm:text-3xl">Gear up. Get out. Go further.</p>
             </div>
           </div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-7xl px-6 py-20 lg:px-8">
+      <section className="mx-auto max-w-7xl px-6 py-16 lg:px-8 lg:py-20">
         <div className="mb-10 flex items-end justify-between">
           <div>
             <p className="text-sm font-bold uppercase tracking-widest text-green-700">
@@ -2440,7 +2438,7 @@ function HomePage({ categories, products, currentUser }) {
         </div>
       </section>
 
-      <section className="bg-slate-50 py-20">
+      <section className="border-y border-slate-100 bg-[#f5f7f6] py-16 lg:py-20">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
           <div className="flex items-end justify-between">
             <div>
@@ -2462,7 +2460,7 @@ function HomePage({ categories, products, currentUser }) {
             </Link>
           </div>
 
-          <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {products.slice(0, 4).map((product) => (
               <ProductCard key={product.id} product={product} currentUser={currentUser} />
             ))}
