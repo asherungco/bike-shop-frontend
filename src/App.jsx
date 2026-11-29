@@ -1627,24 +1627,59 @@ function StaffDashboard({ currentUser, onProductChanged }) {
               {currentUser.role === "admin" && (
                 <div className="mt-6 space-y-6">
                   <div className="grid gap-6 lg:grid-cols-2">
-                    <form onSubmit={createAdminProduct} className="rounded-xl border border-slate-200 p-5">
-                      <h3 className="text-lg font-black">Add Product</h3>
-                      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                        <input value={newProduct.name} onChange={(event) => setNewProduct((current) => ({ ...current, name: event.target.value }))} required maxLength={160} placeholder="Product name" className="rounded-lg border px-3 py-2 text-sm" />
-                        <input value={newProduct.sku} onChange={(event) => setNewProduct((current) => ({ ...current, sku: event.target.value }))} required maxLength={80} placeholder="SKU" className="rounded-lg border px-3 py-2 text-sm" />
-                        <select value={newProduct.category_id} onChange={(event) => setNewProduct((current) => ({ ...current, category_id: event.target.value }))} className="rounded-lg border bg-white px-3 py-2 text-sm">
-                          <option value="">No category</option>
-                          {adminCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-                        </select>
-                        <select value={newProduct.kind} onChange={(event) => setNewProduct((current) => ({ ...current, kind: event.target.value }))} className="rounded-lg border bg-white px-3 py-2 text-sm">
-                          <option value="bike">Bike</option><option value="part">Part</option><option value="accessory">Accessory</option>
-                        </select>
-                        <input type="number" min="0" step="0.01" value={newProduct.price} onChange={(event) => setNewProduct((current) => ({ ...current, price: event.target.value }))} required placeholder="Price in PHP" className="rounded-lg border px-3 py-2 text-sm" />
-                        <input type="number" min="0" step="1" value={newProduct.stock_qty} onChange={(event) => setNewProduct((current) => ({ ...current, stock_qty: event.target.value }))} required placeholder="Initial stock" className="rounded-lg border px-3 py-2 text-sm" />
-                        <input value={newProduct.image_url} onChange={(event) => setNewProduct((current) => ({ ...current, image_url: event.target.value }))} placeholder="Image URL (optional)" className="rounded-lg border px-3 py-2 text-sm sm:col-span-2" />
-                        <textarea value={newProduct.description} onChange={(event) => setNewProduct((current) => ({ ...current, description: event.target.value }))} rows={2} placeholder="Description" className="rounded-lg border px-3 py-2 text-sm sm:col-span-2" />
+                    <form onSubmit={createAdminProduct} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                      <div className="border-b border-slate-100 bg-slate-50 px-5 py-4 sm:px-6">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-100 text-green-700">＋</div>
+                          <div>
+                            <h3 className="text-lg font-black text-slate-900">Add a new product</h3>
+                            <p className="text-xs text-slate-500">Create a listing and publish it to your customer shop</p>
+                          </div>
+                        </div>
                       </div>
-                      <button type="submit" disabled={adminSaving} className="mt-4 rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{adminSaving ? "Saving..." : "Create Product"}</button>
+                      <div className="grid gap-5 p-5 sm:p-6">
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <label className="text-sm font-semibold text-slate-700 sm:col-span-2">Product name
+                            <input value={newProduct.name} onChange={(event) => setNewProduct((current) => ({ ...current, name: event.target.value }))} required maxLength={160} placeholder="e.g. Trailblazer Mountain Bike 29" className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none transition focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+                          </label>
+                          <label className="text-sm font-semibold text-slate-700">SKU / Item code
+                            <input value={newProduct.sku} onChange={(event) => setNewProduct((current) => ({ ...current, sku: event.target.value }))} required maxLength={80} placeholder="e.g. BIKE-MTB-001" className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+                          </label>
+                          <label className="text-sm font-semibold text-slate-700">Product type
+                            <select value={newProduct.kind} onChange={(event) => setNewProduct((current) => ({ ...current, kind: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100">
+                              <option value="bike">Bicycle</option><option value="part">Bike part</option><option value="accessory">Accessory</option>
+                            </select>
+                          </label>
+                          <label className="text-sm font-semibold text-slate-700">Category
+                            <select value={newProduct.category_id} onChange={(event) => setNewProduct((current) => ({ ...current, category_id: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100">
+                              <option value="">Choose a category</option>
+                              {adminCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                            </select>
+                          </label>
+                          <label className="text-sm font-semibold text-slate-700">Selling price (PHP)
+                            <input type="number" min="0" step="0.01" value={newProduct.price} onChange={(event) => setNewProduct((current) => ({ ...current, price: event.target.value }))} required placeholder="0.00" className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+                          </label>
+                          <label className="text-sm font-semibold text-slate-700">Starting stock
+                            <input type="number" min="0" step="1" value={newProduct.stock_qty} onChange={(event) => setNewProduct((current) => ({ ...current, stock_qty: event.target.value }))} required placeholder="0" className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+                          </label>
+                        </div>
+                        <label className="text-sm font-semibold text-slate-700">Product image URL <span className="font-normal text-slate-400">(optional)</span>
+                          <input type="url" value={newProduct.image_url} onChange={(event) => setNewProduct((current) => ({ ...current, image_url: event.target.value }))} placeholder="https://example.com/product-image.jpg" className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+                        </label>
+                        {newProduct.image_url.trim() && (
+                          <div className="flex items-center gap-4 rounded-xl bg-slate-50 p-3">
+                            <img src={newProduct.image_url} alt="Product preview" className="h-20 w-20 rounded-lg bg-white object-contain" onError={(event) => { event.currentTarget.style.display = "none"; }} />
+                            <p className="text-xs text-slate-500">Image preview</p>
+                          </div>
+                        )}
+                        <label className="text-sm font-semibold text-slate-700">Product description
+                          <textarea value={newProduct.description} onChange={(event) => setNewProduct((current) => ({ ...current, description: event.target.value }))} rows={3} maxLength={5000} placeholder="Describe the product, key features, size, compatibility, or materials..." className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+                        </label>
+                        <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                          <p className="text-xs leading-relaxed text-slate-500">Products are published to the Shop as soon as they are created.</p>
+                          <button type="submit" disabled={adminSaving} className="rounded-xl bg-green-700 px-6 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50">{adminSaving ? "Publishing..." : "Create & Publish Product"}</button>
+                        </div>
+                      </div>
                     </form>
 
                     <div className="space-y-6">
