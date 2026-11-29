@@ -2600,7 +2600,7 @@ function ProductCard({ product, addToCart, currentUser }) {
               <ShoppingBag size={17} />
               <span>Log in to add</span>
             </Link>
-          )}
+          ) : null}
         </div>
       </div>
     </article>
