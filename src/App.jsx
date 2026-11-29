@@ -553,7 +553,6 @@ function App() {
                 <HomePage
                   categories={categories}
                   products={products}
-                  currentUser={currentUser}
                 />
               }
             />
@@ -1220,21 +1219,21 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:p-6">
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] transition hover:-translate-y-1 hover:shadow-lg">
                 <p className="text-sm text-slate-500">Orders to Process</p>
                 <p className="mt-2 text-3xl font-black">
                   {paidOrders}
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:p-6">
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] transition hover:-translate-y-1 hover:shadow-lg">
                 <p className="text-sm text-slate-500">Total Bookings</p>
                 <p className="mt-2 text-3xl font-black">
                   {bookings.length}
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:p-6">
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] transition hover:-translate-y-1 hover:shadow-lg">
                 <p className="text-sm text-slate-500">Active Bookings</p>
                 <p className="mt-2 text-3xl font-black">
                   {activeBookings}
@@ -2330,7 +2329,7 @@ const navLinks = [
 
 
 
-function HomePage({ categories, products, currentUser }) {
+function HomePage({ categories, products }) {
   return (
     <main>
       <section className="relative isolate overflow-hidden bg-[#101b1a] text-white">
@@ -2462,7 +2461,7 @@ function HomePage({ categories, products, currentUser }) {
 
           <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {products.slice(0, 4).map((product) => (
-              <ProductCard key={product.id} product={product} currentUser={currentUser} />
+              <ProductCard key={product.id} product={product} />
             ))}
           </div>
         </div>
