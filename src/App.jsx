@@ -691,6 +691,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [updating, setUpdating] = useState("");
+  const isMechanic = currentUser.role === "mechanic";
 
   const formatMoney = (centavos) =>
     new Intl.NumberFormat("en-PH", {
@@ -708,11 +709,13 @@ function StaffDashboard({ currentUser, onProductChanged }) {
 
       const [orderResponse, bookingResponse, inventoryResponse, customerResponse, categoryResponse, staffResponse] =
         await Promise.all([
-          apiRequest(`/operations/orders?limit=100&page=1&archived=false`),
+          isMechanic
+            ? Promise.resolve({ data: [], pagination: { pages: 1 } })
+            : apiRequest(`/operations/orders?limit=100&page=1&archived=false`),
           apiRequest(`/bookings?limit=100&page=1&archived=false`),
           apiRequest("/operations/inventory"),
-          apiRequest("/operations/customers"),
-          apiRequest("/categories"),
+          isMechanic ? Promise.resolve({ data: [] }) : apiRequest("/operations/customers"),
+          currentUser.role === "admin" ? apiRequest("/categories") : Promise.resolve({ data: [] }),
           currentUser.role === "admin" ? apiRequest("/auth/staff") : Promise.resolve({ data: [] }),
         ]);
 
@@ -1157,7 +1160,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
           <div>
             <p className="mb-3 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-emerald-300"><span className="h-2 w-2 rounded-full bg-emerald-400" /> Bike Shop Operations</p>
             <h1 className="text-2xl font-black text-white sm:text-3xl">
-              {currentUser.role === "admin" ? "Admin Dashboard" : "Staff Dashboard"}
+              {isMechanic ? "Mechanic Dashboard" : currentUser.role === "admin" ? "Admin Dashboard" : "Staff Dashboard"}
             </h1>
 
             <p className="mt-2 text-sm text-slate-300">
@@ -1179,15 +1182,22 @@ function StaffDashboard({ currentUser, onProductChanged }) {
         </div>
 
         <nav className="mt-5 grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm sm:mt-7 sm:grid-cols-3 sm:p-3 lg:grid-cols-6" aria-label={currentUser.role === "admin" ? "Admin dashboard sections" : "Staff dashboard sections"}>
-          {[
-            { id: "overview", label: "Overview" },
-            { id: "orders", label: "Customer Orders" },
-            ...(currentUser.role !== "admin" ? [{ id: "pos", label: "Point of Sale" }] : []),
-            { id: "repairs", label: "Repair Bookings" },
-            { id: "inventory", label: "Inventory" },
-            { id: "customers", label: "Customers" },
-            ...(currentUser.role === "admin" ? [{ id: "staff", label: "Staff Management" }] : []),
-          ].map((item) => (
+          {(isMechanic
+            ? [
+                { id: "overview", label: "Overview" },
+                { id: "repairs", label: "Repair Queue" },
+                { id: "inventory", label: "Parts & Inventory" },
+              ]
+            : [
+                { id: "overview", label: "Overview" },
+                { id: "orders", label: "Customer Orders" },
+                ...(currentUser.role !== "admin" ? [{ id: "pos", label: "Point of Sale" }] : []),
+                { id: "repairs", label: "Repair Bookings" },
+                { id: "inventory", label: "Inventory" },
+                { id: "customers", label: "Customers" },
+                ...(currentUser.role === "admin" ? [{ id: "staff", label: "Staff Management" }] : []),
+              ]
+          ).map((item) => (
             <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} className={`w-full rounded-xl px-3 py-3 text-left text-sm font-bold transition sm:px-4 ${activeSection === item.id ? "bg-[#14231f] text-white shadow-sm" : "text-slate-600 hover:bg-emerald-50 hover:text-emerald-800"}`}>
               {item.label}
             </button>
@@ -1211,37 +1221,59 @@ function StaffDashboard({ currentUser, onProductChanged }) {
         ) : (
           <>
             {activeSection === "overview" && (
-              <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] transition hover:-translate-y-1 hover:shadow-lg">
-                <p className="text-sm text-slate-500">Total Orders</p>
-                <p className="mt-2 text-3xl font-black">
-                  {orders.length}
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] transition hover:-translate-y-1 hover:shadow-lg">
-                <p className="text-sm text-slate-500">Orders to Process</p>
-                <p className="mt-2 text-3xl font-black">
-                  {paidOrders}
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] transition hover:-translate-y-1 hover:shadow-lg">
-                <p className="text-sm text-slate-500">Total Bookings</p>
-                <p className="mt-2 text-3xl font-black">
-                  {bookings.length}
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] transition hover:-translate-y-1 hover:shadow-lg">
-                <p className="text-sm text-slate-500">Active Bookings</p>
-                <p className="mt-2 text-3xl font-black">
-                  {activeBookings}
-                </p>
-              </div>
-            </div>
+              isMechanic ? (
+                <section className="mt-8 space-y-6">
+                  <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-700">Workshop workspace</p>
+                        <h2 className="mt-2 text-2xl font-black text-slate-900 sm:text-3xl">Repair Overview</h2>
+                        <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">Review confirmed jobs, inspect customer-reported bike issues, and keep each repair moving through the workshop.</p>
+                      </div>
+                      <button type="button" onClick={() => setActiveSection("repairs")} className="rounded-xl bg-green-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-green-800">Open Repair Queue</button>
+                    </div>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><p className="text-sm text-slate-500">Waiting to Start</p><p className="mt-2 text-3xl font-black text-slate-900">{bookings.filter((booking) => booking.status === "confirmed").length}</p><p className="mt-1 text-xs text-slate-400">Confirmed repair jobs</p></div>
+                    <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-6 shadow-sm"><p className="text-sm text-blue-700">In Progress</p><p className="mt-2 text-3xl font-black text-blue-900">{bookings.filter((booking) => booking.status === "in_repair").length}</p><p className="mt-1 text-xs text-blue-600">Currently being repaired</p></div>
+                    <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-6 shadow-sm"><p className="text-sm text-emerald-700">Ready for Pickup</p><p className="mt-2 text-3xl font-black text-emerald-900">{bookings.filter((booking) => booking.status === "ready_for_pickup").length}</p><p className="mt-1 text-xs text-emerald-700">Awaiting customer collection</p></div>
+                    <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><p className="text-sm text-slate-500">Today's Appointments</p><p className="mt-2 text-3xl font-black text-slate-900">{bookings.filter((booking) => booking.service_slots?.starts_at && new Date(booking.service_slots.starts_at).toDateString() === new Date().toDateString()).length}</p><p className="mt-1 text-xs text-slate-400">Scheduled for today</p></div>
+                  </div>
+                  <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-lg font-bold text-slate-900">Next workshop jobs</h3><p className="mt-1 text-sm text-slate-500">Upcoming confirmed and active repairs</p></div><span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-bold">{activeBookings} active</span></div>
+                    {bookings.filter((booking) => ["confirmed", "in_repair", "ready_for_pickup"].includes(booking.status)).sort((a, b) => new Date(a.service_slots?.starts_at || a.created_at) - new Date(b.service_slots?.starts_at || b.created_at)).slice(0, 4).length ? (
+                      <div className="mt-4 divide-y divide-slate-100">
+                        {bookings.filter((booking) => ["confirmed", "in_repair", "ready_for_pickup"].includes(booking.status)).sort((a, b) => new Date(a.service_slots?.starts_at || a.created_at) - new Date(b.service_slots?.starts_at || b.created_at)).slice(0, 4).map((booking) => (
+                          <div key={booking.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                            <div><p className="font-semibold text-slate-900">{booking.service_slots?.service_types?.name || "Repair Service"}</p><p className="text-sm text-slate-500">{booking.users?.full_name || "Customer"} · {booking.bike_description || booking.bikes?.nickname || "Bike details unavailable"}</p></div>
+                            <span className={`rounded-full px-3 py-1 text-xs font-bold capitalize ${booking.status === "in_repair" ? "bg-blue-100 text-blue-800" : booking.status === "ready_for_pickup" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>{booking.status.replaceAll("_", " ")}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : <p className="mt-5 rounded-xl bg-slate-50 p-5 text-sm text-slate-500">No confirmed or active repair jobs right now.</p>}
+                  </div>
+                </section>
+              ) : (
+                <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                  <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] transition hover:-translate-y-1 hover:shadow-lg">
+                    <p className="text-sm text-slate-500">Total Orders</p>
+                    <p className="mt-2 text-3xl font-black">{orders.length}</p>
+                  </div>
+                  <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] transition hover:-translate-y-1 hover:shadow-lg">
+                    <p className="text-sm text-slate-500">Orders to Process</p>
+                    <p className="mt-2 text-3xl font-black">{paidOrders}</p>
+                  </div>
+                  <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] transition hover:-translate-y-1 hover:shadow-lg">
+                    <p className="text-sm text-slate-500">Total Bookings</p>
+                    <p className="mt-2 text-3xl font-black">{bookings.length}</p>
+                  </div>
+                  <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] transition hover:-translate-y-1 hover:shadow-lg">
+                    <p className="text-sm text-slate-500">Active Bookings</p>
+                    <p className="mt-2 text-3xl font-black">{activeBookings}</p>
+                  </div>
+                </div>
+              )
             )}
-
 
 
             {activeSection === "orders" && (
@@ -1503,10 +1535,10 @@ function StaffDashboard({ currentUser, onProductChanged }) {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-2xl font-bold text-slate-900">
-                    Repair Bookings
+                    {isMechanic ? "Repair Queue" : "Repair Bookings"}
                   </h2>
                   <p className="mt-1 text-sm text-slate-500">
-                    Review customer repair appointments and manage bookings.
+                    {isMechanic ? "Inspect bike issues and update repair progress. Front-desk staff handle booking confirmation and payment." : "Review customer repair appointments and manage bookings."}
                   </p>
                 </div>
 
@@ -1595,9 +1627,9 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                         </div>
 
                         <div className="mt-4">
-                          <p className="mb-3 text-sm font-bold text-slate-700">Booking Actions</p>
+                          <p className="mb-3 text-sm font-bold text-slate-700">{isMechanic ? "Repair Actions" : "Booking Actions"}</p>
                           <div className="flex flex-wrap gap-3">
-                            {booking.status === "pending" && (
+                            {!isMechanic && booking.status === "pending" && (
                               <button onClick={() => updateBookingStatus(booking.id, "confirmed")} disabled={isUpdating} className="rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
                                 {isUpdating ? "Updating..." : "Confirm Booking"}
                               </button>
@@ -1612,23 +1644,25 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                                 {isUpdating ? "Updating..." : "Mark Ready & Set Cost"}
                               </button>
                             )}
-                            {booking.status === "ready_for_pickup" && booking.payment_status !== "paid" && (
+                            {!isMechanic && booking.status === "ready_for_pickup" && booking.payment_status !== "paid" && (
                               <button onClick={() => markRepairPaymentReceived(booking.id)} disabled={isUpdating} className="rounded-lg bg-amber-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
                                 {isUpdating ? "Updating..." : "Record Payment Received"}
                               </button>
                             )}
-                            {booking.status === "ready_for_pickup" && booking.payment_status === "paid" && (
+                            {!isMechanic && booking.status === "ready_for_pickup" && booking.payment_status === "paid" && (
                               <button onClick={() => updateBookingStatus(booking.id, "completed")} disabled={isUpdating} className="rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
                                 {isUpdating ? "Updating..." : "Complete Repair"}
                               </button>
                             )}
-<button type="button" onClick={() => deleteBooking(booking)} disabled={isUpdating} className="rounded-lg border border-red-200 px-5 py-3 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">Delete Booking</button>
-                            {canCancel && (
+{!isMechanic && <button type="button" onClick={() => deleteBooking(booking)} disabled={isUpdating} className="rounded-lg border border-red-200 px-5 py-3 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">Delete Booking</button>}
+                            {!isMechanic && canCancel && (
                               <button onClick={() => updateBookingStatus(booking.id, "cancelled")} disabled={isUpdating} className="rounded-lg bg-red-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
                                 {isUpdating ? "Updating..." : "Cancel Booking"}
                               </button>
                             )}
-                            {!["pending", "confirmed", "in_repair", "ready_for_pickup"].includes(booking.status) && (
+                            {isMechanic && booking.status === "pending" && <p className="text-sm text-amber-700">Waiting for front-desk staff to confirm this appointment.</p>}
+                            {isMechanic && booking.status === "ready_for_pickup" && <p className="text-sm text-emerald-700">Repair is ready. Front-desk staff will handle payment and customer collection.</p>}
+                            {!isMechanic && !["pending", "confirmed", "in_repair", "ready_for_pickup"].includes(booking.status) && (
                               <p className="text-sm text-slate-500">No further staff actions available.</p>
                             )}
                           </div>
