@@ -28,13 +28,19 @@ import {
 import { apiRequest } from "./services/api.js";
 import { supabase } from "./supabase.js";
 
-const categoryIcons = {
-  Bikes: "🚵",
-  "Wheels & Tires": "🛞",
-  Brakes: "⚙️",
-  Drivetrain: "⛓️",
-  Accessories: "🪖",
+const categoryFallbackImages = {
+  Bikes: "https://images.unsplash.com/photo-1485965120184-e220f721d03e?w=900&auto=format&fit=crop&q=85",
+  "Wheels & Tires": "https://images.unsplash.com/photo-1511994298241-608e28f14fde?w=900&auto=format&fit=crop&q=85",
+  Brakes: "https://images.unsplash.com/photo-1507035895480-2b3156c31fc8?w=900&auto=format&fit=crop&q=85",
+  Drivetrain: "https://images.unsplash.com/photo-1517649763962-0c623066013b?w=900&auto=format&fit=crop&q=85",
+  Accessories: "https://images.unsplash.com/photo-1544191696-15693072a59b?w=900&auto=format&fit=crop&q=85",
 };
+
+function getCategoryImage(category, products) {
+  return products.find((product) => product.category === category.name && product.image_url)?.image_url
+    || categoryFallbackImages[category.name]
+    || categoryFallbackImages.Bikes;
+}
 
 function fileToBase64(file) {
   return new Promise((resolve, reject) => {
@@ -1176,7 +1182,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
           {[
             { id: "overview", label: "Overview" },
             { id: "orders", label: "Customer Orders" },
-            { id: "pos", label: "Point of Sale" },
+            ...(currentUser.role !== "admin" ? [{ id: "pos", label: "Point of Sale" }] : []),
             { id: "repairs", label: "Repair Bookings" },
             { id: "inventory", label: "Inventory" },
             { id: "customers", label: "Customers" },
@@ -1416,7 +1422,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
 
 
 
-            {activeSection === "pos" && (
+            {activeSection === "pos" && currentUser.role !== "admin" && (
             <section className="mt-8 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
               <div>
                 <h2 className="text-2xl font-bold text-slate-900">Point of Sale</h2>
@@ -2406,21 +2412,26 @@ function HomePage({ categories, products }) {
 </Link>
         </div>
 
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
           {categories.map((category) => (
             <Link
               key={category.id}
               to={`/shop?category=${encodeURIComponent(category.name)}`}
-              className="group rounded-2xl border border-slate-200 p-6 transition hover:-translate-y-1 hover:border-green-600 hover:shadow-lg"
+              className="group overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-1 hover:border-green-600 hover:shadow-lg"
             >
-              <span className="text-5xl">
-                {categoryIcons[category.name] || "🚲"}
-              </span>
-              <div className="mt-5 flex items-center justify-between">
+              <div className="h-36 overflow-hidden bg-slate-100 sm:h-44">
+                <img
+                  src={getCategoryImage(category, products)}
+                  alt={category.name}
+                  loading="lazy"
+                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2 p-4 sm:p-5">
                 <span className="font-bold">{category.name}</span>
                 <ChevronRight
                   size={18}
-                  className="text-slate-400 group-hover:text-green-700"
+                  className="shrink-0 text-slate-400 group-hover:text-green-700"
                 />
               </div>
             </Link>
@@ -2452,7 +2463,7 @@ function HomePage({ categories, products }) {
 
           <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {products.slice(0, 4).map((product) => (
-              <ProductCard key={product.id} product={product} />
+              <ProductCard key={product.id} product={product} hideAddAction />
             ))}
           </div>
         </div>
@@ -2553,7 +2564,7 @@ function ShopPage({ products, categories, addToCart, currentUser }) {
   );
 }
 
-function ProductCard({ product, addToCart, currentUser }) {
+function ProductCard({ product, addToCart, currentUser, hideAddAction = false }) {
   return (
     <article className="group overflow-hidden rounded-2xl border border-slate-200 bg-white transition-all duration-300 hover:-translate-y-1 hover:border-green-200 hover:shadow-xl">
       <Link
@@ -2604,7 +2615,7 @@ function ProductCard({ product, addToCart, currentUser }) {
             </span>
           </div>
 
-          {currentUser?.role === "customer" ? (
+          {!hideAddAction && (currentUser?.role === "customer" ? (
             <button
               disabled={product.stock_qty <= 0}
               onClick={() => addToCart?.(product)}
@@ -2622,7 +2633,7 @@ function ProductCard({ product, addToCart, currentUser }) {
               <ShoppingBag size={17} />
               <span>Log in to add</span>
             </Link>
-          ) : null}
+          ) : null)}
         </div>
       </div>
     </article>
