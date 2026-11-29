@@ -1379,9 +1379,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                               {isUpdating ? "Updating..." : "Mark Maya Refund Completed"}
                             </button>
                           ))}
-                          {!ordersShowArchived && ["completed", "cancelled", "expired"].includes(order.status) && (
-                            <button type="button" onClick={() => deleteOrder(order)} disabled={isUpdating} className="mb-3 rounded-lg border border-red-200 px-5 py-3 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">Delete Order</button>
-                          )}
+                          <button type="button" onClick={() => deleteOrder(order)} disabled={isUpdating} className="mb-3 rounded-lg border border-red-200 px-5 py-3 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">Delete Order</button>
                           {actions.length > 0 ? (
                             <div className="flex flex-wrap gap-3">
                               {actions.map((action) => (
