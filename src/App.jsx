@@ -1296,13 +1296,16 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                               {order.order_items.map((item) => (
                                 <div
                                   key={item.id}
-                                  className="flex justify-between gap-3 text-sm"
+                                  className="flex items-center justify-between gap-3 rounded-xl bg-white p-2.5 text-sm"
                                 >
-                                  <span className="text-slate-700">
-                                    {item.product_name} × {item.quantity}
+                                  <span className="flex min-w-0 items-center gap-3 text-slate-700">
+                                    <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100">
+                                      {item.products?.image_url ? <img src={item.products.image_url} alt={item.product_name} className="h-full w-full object-contain" /> : <span>🚲</span>}
+                                    </span>
+                                    <span className="min-w-0"><span className="block break-words font-semibold">{item.product_name}</span><span className="text-xs text-slate-500">Quantity: {item.quantity}</span></span>
                                   </span>
 
-                                  <span className="font-semibold">
+                                  <span className="shrink-0 font-semibold">
                                     {formatMoney(
                                       Number(item.unit_price_centavos) *
                                         Number(item.quantity)
@@ -1727,7 +1730,30 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                   No inventory found.
                 </p>
               ) : (
-                <div className="mt-5 overflow-x-auto">
+                <div className="mt-5 space-y-3 md:hidden">
+                  {inventory.map((product) => (
+                    <article key={product.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                      <div className="flex gap-3">
+                        <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-50">
+                          {product.image_url ? <img src={product.image_url} alt={product.name} className="h-full w-full object-contain" /> : <span className="text-3xl">🚲</span>}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="break-words font-bold text-slate-900">{product.name}</h3>
+                          <p className="mt-1 text-xs text-slate-500">SKU: {product.sku || "—"}</p>
+                          <p className="mt-2 text-sm font-bold text-slate-800">{product.stock_qty} in stock</p>
+                          <span className={\`mt-1 inline-flex rounded-full px-2.5 py-1 text-xs font-bold \${!product.is_active ? "bg-slate-100 text-slate-600" : product.stock_qty === 0 ? "bg-red-50 text-red-700" : product.stock_qty <= 5 ? "bg-amber-50 text-amber-700" : "bg-green-50 text-green-700"}\`}>
+                            {!product.is_active ? "Inactive" : product.stock_qty === 0 ? "Out of stock" : product.stock_qty <= 5 ? "Low stock" : "Available"}
+                          </span>
+                        </div>
+                      </div>
+                      {currentUser.role === "admin" && <div className="mt-3 flex gap-4 border-t border-slate-100 pt-3">
+                        <button onClick={() => editAdminProduct(product)} disabled={adminSaving} className="text-sm font-bold text-blue-700 disabled:opacity-50">Edit</button>
+                        {product.is_active && <button onClick={() => deactivateAdminProduct(product)} disabled={adminSaving} className="text-sm font-bold text-red-600 disabled:opacity-50">Deactivate</button>}
+                      </div>}
+                    </article>
+                  ))}
+                </div>
+                <div className="mt-5 hidden overflow-x-auto md:block">
                   <table className="w-full text-left">
                     <thead>
                       <tr className="border-b text-sm text-slate-500">
@@ -1742,8 +1768,13 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                     <tbody>
                       {inventory.map((product) => (
                         <tr key={product.id} className="border-b">
-                          <td className="p-3 font-semibold">
-                            {product.name}
+                          <td className="p-3">
+                            <div className="flex min-w-52 items-center gap-3">
+                              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-50">
+                                {product.image_url ? <img src={product.image_url} alt={product.name} className="h-full w-full object-contain" /> : <span>🚲</span>}
+                              </div>
+                              <span className="font-semibold">{product.name}</span>
+                            </div>
                           </td>
 
                           <td className="p-3">
