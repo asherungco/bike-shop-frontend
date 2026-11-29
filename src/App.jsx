@@ -1731,6 +1731,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                   No inventory found.
                 </p>
               ) : (
+                <>
                 <div className="mt-5 space-y-3 md:hidden">
                   {inventory.map((product) => (
                     <article key={product.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -1810,6 +1811,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                     </tbody>
                   </table>
                 </div>
+                </>
               )}
             </section>
             )}
