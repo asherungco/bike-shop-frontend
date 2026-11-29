@@ -553,6 +553,7 @@ function App() {
                 <HomePage
                   categories={categories}
                   products={products}
+                  currentUser={currentUser}
                 />
               }
             />
@@ -2329,7 +2330,7 @@ const navLinks = [
 
 
 
-function HomePage({ categories, products }) {
+function HomePage({ categories, products, currentUser }) {
   return (
     <main>
       <section className="overflow-hidden bg-slate-950 text-white">
@@ -2463,7 +2464,7 @@ function HomePage({ categories, products }) {
 
           <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {products.slice(0, 4).map((product) => (
-              <ProductCard key={product.id} product={product} hideAddAction />
+              <ProductCard key={product.id} product={product} currentUser={currentUser} />
             ))}
           </div>
         </div>
@@ -2564,7 +2565,7 @@ function ShopPage({ products, categories, addToCart, currentUser }) {
   );
 }
 
-function ProductCard({ product, addToCart, currentUser, hideAddAction = false }) {
+function ProductCard({ product, addToCart, currentUser }) {
   return (
     <article className="group overflow-hidden rounded-2xl border border-slate-200 bg-white transition-all duration-300 hover:-translate-y-1 hover:border-green-200 hover:shadow-xl">
       <Link
@@ -2615,7 +2616,7 @@ function ProductCard({ product, addToCart, currentUser, hideAddAction = false })
             </span>
           </div>
 
-          {!hideAddAction && (currentUser?.role === "customer" ? (
+          {currentUser?.role === "customer" ? (
             <button
               disabled={product.stock_qty <= 0}
               onClick={() => addToCart?.(product)}
@@ -2633,7 +2634,7 @@ function ProductCard({ product, addToCart, currentUser, hideAddAction = false })
               <ShoppingBag size={17} />
               <span>Log in to add</span>
             </Link>
-          ) : null)}
+          ) : null}
         </div>
       </div>
     </article>
