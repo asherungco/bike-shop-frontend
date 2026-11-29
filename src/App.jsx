@@ -1742,7 +1742,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                           <h3 className="break-words font-bold text-slate-900">{product.name}</h3>
                           <p className="mt-1 text-xs text-slate-500">SKU: {product.sku || "—"}</p>
                           <p className="mt-2 text-sm font-bold text-slate-800">{product.stock_qty} in stock</p>
-                          <span className={\`mt-1 inline-flex rounded-full px-2.5 py-1 text-xs font-bold \${!product.is_active ? "bg-slate-100 text-slate-600" : product.stock_qty === 0 ? "bg-red-50 text-red-700" : product.stock_qty <= 5 ? "bg-amber-50 text-amber-700" : "bg-green-50 text-green-700"}\`}>
+                          <span className={`mt-1 inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${!product.is_active ? "bg-slate-100 text-slate-600" : product.stock_qty === 0 ? "bg-red-50 text-red-700" : product.stock_qty <= 5 ? "bg-amber-50 text-amber-700" : "bg-green-50 text-green-700"}`}>
                             {!product.is_active ? "Inactive" : product.stock_qty === 0 ? "Out of stock" : product.stock_qty <= 5 ? "Low stock" : "Available"}
                           </span>
                         </div>
