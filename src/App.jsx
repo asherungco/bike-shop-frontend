@@ -2383,7 +2383,7 @@ function HomePage({ categories, products, currentUser }) {
           </div>
 
           <div className="relative min-h-[320px] overflow-hidden rounded-[2rem] border border-white/10 bg-slate-900 shadow-2xl shadow-black/30 md:min-h-[440px]">
-            <img src="https://images.unsplash.com/photo- bikes-placeholder" alt="" className="absolute inset-0 h-full w-full object-cover" />
+            <img src="https://images.unsplash.com/photo-1485965120184-e220f721d03e?w=1400&auto=format&fit=crop&q=90" alt="" className="absolute inset-0 h-full w-full object-cover" />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/10 to-slate-950/10" />
             <div className="absolute bottom-0 left-0 p-7 sm:p-9">
               <span className="rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-white backdrop-blur">Built for the ride</span>
