@@ -36,6 +36,15 @@ const categoryIcons = {
   Accessories: "🪖",
 };
 
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+    reader.onerror = () => reject(new Error("Could not read the selected image."));
+    reader.readAsDataURL(file);
+  });
+}
+
 function formatPrice(priceCentavos) {
   return new Intl.NumberFormat("en-PH", {
     style: "currency",
@@ -663,6 +672,8 @@ function StaffDashboard({ currentUser, onProductChanged }) {
     sku: "", name: "", category_id: "", kind: "bike",
     price: "", stock_qty: "0", description: "", image_url: ""
   });
+  const [productImageFile, setProductImageFile] = useState(null);
+  const [productImagePreview, setProductImagePreview] = useState("");
   const [stockProductId, setStockProductId] = useState("");
   const [stockNewQty, setStockNewQty] = useState("");
   const [adminSaving, setAdminSaving] = useState(false);
@@ -788,6 +799,19 @@ function StaffDashboard({ currentUser, onProductChanged }) {
 
     try {
       setAdminSaving(true);
+      let imageUrl = newProduct.image_url.trim() || null;
+      if (productImageFile) {
+        const imageUpload = await apiRequest("/products/images", {
+          method: "POST",
+          body: JSON.stringify({
+            image_data: await fileToBase64(productImageFile),
+            content_type: productImageFile.type,
+            file_name: productImageFile.name,
+          }),
+        });
+        imageUrl = imageUpload.data?.public_url || null;
+        if (!imageUrl) throw new Error("The image was uploaded but no public image URL was returned.");
+      }
       await apiRequest("/products", {
         method: "POST",
         body: JSON.stringify({
@@ -800,13 +824,15 @@ function StaffDashboard({ currentUser, onProductChanged }) {
           description: newProduct.description.trim(),
           requires_assembly: false,
           is_active: true,
-          image_url: newProduct.image_url.trim() || null,
+          image_url: imageUrl,
         }),
       });
       setNewProduct({
         sku: "", name: "", category_id: "", kind: "bike",
         price: "", stock_qty: "0", description: "", image_url: ""
       });
+      setProductImageFile(null);
+      setProductImagePreview("");
       window.alert("Product created. It is now published to the shop.");
       onProductChanged?.();
       await loadDashboard();
@@ -881,15 +907,16 @@ function StaffDashboard({ currentUser, onProductChanged }) {
     }
   }
 
-  async function deactivateAdminProduct(product) {
-    if (!window.confirm(`Deactivate ${product.name}? It will no longer appear in the customer shop.`)) return;
+  async function deleteAdminProduct(product) {
+    if (!window.confirm(`Delete ${product.name}? It will be removed from the customer shop. Items linked to order or inventory history will be retained for record keeping.`)) return;
     try {
       setAdminSaving(true);
-      await apiRequest(`/products/${product.id}`, { method: "DELETE" });
-      window.alert("Product deactivated.");
+      const result = await apiRequest(`/products/${product.id}`, { method: "DELETE" });
+      window.alert(result.message || "Product deleted.");
       await loadDashboard();
+      onProductChanged?.();
     } catch (err) {
-      window.alert(err.message || "Unable to deactivate product.");
+      window.alert(err.message || "Unable to delete product.");
     } finally {
       setAdminSaving(false);
     }
@@ -1055,29 +1082,29 @@ function StaffDashboard({ currentUser, onProductChanged }) {
   }
 
 
-  async function archiveOrder(order) {
-    if (!window.confirm(`Move order #${String(order.id).slice(0, 8).toUpperCase()} to Archive? It will be hidden from active orders but kept in history.`)) return;
+  async function deleteOrder(order) {
+    if (!window.confirm(`Delete order #${String(order.id).slice(0, 8).toUpperCase()} from the active orders list? Payment and order history will be retained for record keeping.`)) return;
     try {
       setUpdating(order.id);
-      await apiRequest(`/operations/orders/${order.id}/archive`, { method: "PATCH" });
-      window.alert("Order archived.");
+      const result = await apiRequest(`/operations/orders/${order.id}`, { method: "DELETE" });
+      window.alert(result.message || "Order deleted from the active list.");
       await loadDashboard();
     } catch (err) {
-      window.alert(err.message || "Unable to archive order.");
+      window.alert(err.message || "Unable to delete order.");
     } finally {
       setUpdating("");
     }
   }
 
-  async function archiveBooking(booking) {
-    if (!window.confirm("Move this completed/cancelled repair booking to Archive? It will be kept in history.")) return;
+  async function deleteBooking(booking) {
+    if (!window.confirm("Delete this repair booking from the active list? Its booking history will be retained. Any active appointment will be cancelled and its time slot released.")) return;
     try {
       setUpdating(booking.id);
-      await apiRequest(`/bookings/${booking.id}/archive`, { method: "PATCH" });
-      window.alert("Repair booking archived.");
+      const result = await apiRequest(`/bookings/${booking.id}`, { method: "DELETE" });
+      window.alert(result.message || "Repair booking deleted from the active list.");
       await loadDashboard();
     } catch (err) {
-      window.alert(err.message || "Unable to archive repair booking.");
+      window.alert(err.message || "Unable to delete repair booking.");
     } finally {
       setUpdating("");
     }
@@ -1147,7 +1174,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
           </button>
         </div>
 
-        <nav className="mt-5 flex flex-nowrap gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-sm sm:mt-7 sm:p-3" aria-label="Staff dashboard sections">
+        <nav className="mt-5 flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm sm:mt-7 sm:p-3" aria-label={currentUser.role === "admin" ? "Admin dashboard sections" : "Staff dashboard sections"}>
           {[
             { id: "overview", label: "Overview" },
             { id: "orders", label: "Customer Orders" },
@@ -1227,7 +1254,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
 
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-bold">{orders.length} {ordersShowArchived ? "archived" : "active"} orders</span>
-                  <button type="button" onClick={() => setOrdersShowArchived((value) => !value)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">{ordersShowArchived ? "View Active Orders" : "View Archive"}</button>
+                  
                 </div>
               </div>
 
@@ -1340,9 +1367,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                         </div>
 
                         <div className="mt-4">
-                          <p className="mb-3 text-sm font-bold text-slate-700">
-                            Staff Actions
-                          </p>
+                          <p className="mb-3 text-sm font-bold text-slate-700">Order Actions</p>
 
                           {currentUser.role === "admin" && order.status === "cancelled" && order.payments?.filter((payment) => payment.provider === "maya" && payment.status === "paid" && payment.refund_status === "pending").map((payment) => (
                             <button
@@ -1355,7 +1380,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                             </button>
                           ))}
                           {!ordersShowArchived && ["completed", "cancelled", "expired"].includes(order.status) && (
-                            <button type="button" onClick={() => archiveOrder(order)} disabled={isUpdating} className="mb-3 rounded-lg border border-slate-300 px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50">Archive Order</button>
+                            <button type="button" onClick={() => deleteOrder(order)} disabled={isUpdating} className="mb-3 rounded-lg border border-red-200 px-5 py-3 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">Delete Order</button>
                           )}
                           {actions.length > 0 ? (
                             <div className="flex flex-wrap gap-3">
@@ -1485,7 +1510,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
 
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-bold">{bookings.length} {bookingsShowArchived ? "archived" : "active"} bookings</span>
-                  <button type="button" onClick={() => setBookingsShowArchived((value) => !value)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">{bookingsShowArchived ? "View Active Bookings" : "View Archive"}</button>
+                  
                 </div>
               </div>
 
@@ -1568,7 +1593,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                         </div>
 
                         <div className="mt-4">
-                          <p className="mb-3 text-sm font-bold text-slate-700">Staff Actions</p>
+                          <p className="mb-3 text-sm font-bold text-slate-700">Booking Actions</p>
                           <div className="flex flex-wrap gap-3">
                             {booking.status === "pending" && (
                               <button onClick={() => updateBookingStatus(booking.id, "confirmed")} disabled={isUpdating} className="rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
@@ -1595,9 +1620,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                                 {isUpdating ? "Updating..." : "Complete Repair"}
                               </button>
                             )}
-                            {!bookingsShowArchived && ["completed", "cancelled"].includes(booking.status) && (
-                              <button type="button" onClick={() => archiveBooking(booking)} disabled={isUpdating} className="rounded-lg border border-slate-300 px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50">Archive Booking</button>
-                            )}
+<button type="button" onClick={() => deleteBooking(booking)} disabled={isUpdating} className="rounded-lg border border-red-200 px-5 py-3 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">Delete Booking</button>
                             {canCancel && (
                               <button onClick={() => updateBookingStatus(booking.id, "cancelled")} disabled={isUpdating} className="rounded-lg bg-red-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
                                 {isUpdating ? "Updating..." : "Cancel Booking"}
@@ -1667,15 +1690,20 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                             <input type="number" min="0" step="1" value={newProduct.stock_qty} onChange={(event) => setNewProduct((current) => ({ ...current, stock_qty: event.target.value }))} required placeholder="0" className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
                           </label>
                         </div>
-                        <label className="text-sm font-semibold text-slate-700">Product image URL <span className="font-normal text-slate-400">(optional)</span>
-                          <input type="url" value={newProduct.image_url} onChange={(event) => setNewProduct((current) => ({ ...current, image_url: event.target.value }))} placeholder="https://example.com/product-image.jpg" className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
-                        </label>
-                        {newProduct.image_url.trim() && (
-                          <div className="flex items-center gap-4 rounded-xl bg-slate-50 p-3">
-                            <img src={newProduct.image_url} alt="Product preview" className="h-20 w-20 rounded-lg bg-white object-contain" onError={(event) => { event.currentTarget.style.display = "none"; }} />
-                            <p className="text-xs text-slate-500">Image preview</p>
-                          </div>
-                        )}
+                        <div className="space-y-3">
+                          <label className="block text-sm font-semibold text-slate-700">Product image URL <span className="font-normal text-slate-400">(optional)</span>
+                            <input type="url" value={newProduct.image_url} onChange={(event) => { setNewProduct((current) => ({ ...current, image_url: event.target.value })); setProductImageFile(null); setProductImagePreview(""); }} placeholder="https://example.com/product-image.jpg" className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+                          </label>
+                          <label className="block text-sm font-semibold text-slate-700">Or choose a picture from your device <span className="font-normal text-slate-400">(JPG, PNG, WEBP, GIF · up to 5 MB)</span>
+                            <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(event) => { const file = event.target.files?.[0] || null; if (file && file.size > 5 * 1024 * 1024) { window.alert("Choose an image that is 5 MB or smaller."); event.target.value = ""; return; } setProductImageFile(file); setProductImagePreview(file ? URL.createObjectURL(file) : ""); if (file) setNewProduct((current) => ({ ...current, image_url: "" })); }} className="mt-1.5 block w-full cursor-pointer rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-green-700 file:px-4 file:py-2 file:font-bold file:text-white hover:bg-slate-100" />
+                          </label>
+                          {(productImagePreview || newProduct.image_url.trim()) && (
+                            <div className="flex items-center gap-4 rounded-xl bg-slate-50 p-3">
+                              <img src={productImagePreview || newProduct.image_url} alt="Product preview" className="h-20 w-20 rounded-lg bg-white object-contain" onError={(event) => { event.currentTarget.style.display = "none"; }} />
+                              <div className="min-w-0"><p className="text-xs font-semibold text-slate-700">Image preview</p><p className="truncate text-xs text-slate-500">{productImageFile?.name || "Image URL"}</p></div>
+                            </div>
+                          )}
+                        </div>
                         <label className="text-sm font-semibold text-slate-700">Product description
                           <textarea value={newProduct.description} onChange={(event) => setNewProduct((current) => ({ ...current, description: event.target.value }))} rows={3} maxLength={5000} placeholder="Describe the product, key features, size, compatibility, or materials..." className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
                         </label>
@@ -1750,7 +1778,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                       </div>
                       {currentUser.role === "admin" && <div className="mt-3 flex gap-4 border-t border-slate-100 pt-3">
                         <button onClick={() => editAdminProduct(product)} disabled={adminSaving} className="text-sm font-bold text-blue-700 disabled:opacity-50">Edit</button>
-                        {product.is_active && <button onClick={() => deactivateAdminProduct(product)} disabled={adminSaving} className="text-sm font-bold text-red-600 disabled:opacity-50">Deactivate</button>}
+                        <button onClick={() => deleteAdminProduct(product)} disabled={adminSaving} className="text-sm font-bold text-red-600 disabled:opacity-50">Delete</button>
                       </div>}
                     </article>
                   ))}
@@ -1800,9 +1828,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                             <td className="p-3">
                               <div className="flex gap-3">
                                 <button onClick={() => editAdminProduct(product)} disabled={adminSaving} className="text-sm font-bold text-blue-700 hover:underline disabled:opacity-50">Edit</button>
-                                {product.is_active && (
-                                  <button onClick={() => deactivateAdminProduct(product)} disabled={adminSaving} className="text-sm font-bold text-red-600 hover:underline disabled:opacity-50">Deactivate</button>
-                                )}
+<button onClick={() => deleteAdminProduct(product)} disabled={adminSaving} className="text-sm font-bold text-red-600 hover:underline disabled:opacity-50">Delete</button>
                               </div>
                             </td>
                           )}
