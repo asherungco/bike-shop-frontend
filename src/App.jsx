@@ -1214,7 +1214,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
 
 
             {activeSection === "orders" && (
-            <section className="mt-10 rounded-2xl bg-white p-6 shadow-sm">
+            <section className="mt-10 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-2xl font-bold text-slate-900">
@@ -1396,7 +1396,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
 
 
             {activeSection === "pos" && (
-            <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
+            <section className="mt-8 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
               <div>
                 <h2 className="text-2xl font-bold text-slate-900">Point of Sale</h2>
                 <p className="mt-1 text-sm text-slate-500">Create an in-store cash sale for a registered customer.</p>
@@ -1472,7 +1472,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
 
 
             {activeSection === "repairs" && (
-            <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
+            <section className="mt-8 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-2xl font-bold text-slate-900">
@@ -1619,7 +1619,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
 
 
             {activeSection === "inventory" && (
-            <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
+            <section className="mt-8 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
               <h2 className="text-2xl font-bold text-slate-900">
                 Inventory
               </h2>
@@ -1817,7 +1817,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
 
             {activeSection === "staff" && currentUser.role === "admin" && (
               <section className="mt-8 space-y-6">
-                <div className="rounded-2xl bg-white p-6 shadow-sm">
+                <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
                   <h2 className="text-2xl font-bold text-slate-900">Staff Management</h2>
                   <p className="mt-1 text-sm text-slate-500">Create employee and mechanic accounts and manage existing staff roles.</p>
                   <form onSubmit={createStaffAccount} className="mt-6 grid gap-3 md:grid-cols-2">
@@ -1828,7 +1828,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                     <button type="submit" disabled={adminSaving} className="rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50 md:col-span-2">{adminSaving ? "Creating..." : "Create Staff Account"}</button>
                   </form>
                 </div>
-                <div className="rounded-2xl bg-white p-6 shadow-sm">
+                <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
                   <div className="flex items-center justify-between gap-3"><h3 className="text-xl font-bold">Existing Staff</h3><span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-bold">{staff.length} accounts</span></div>
                   {staff.length === 0 ? <p className="py-8 text-center text-slate-500">No staff accounts found.</p> : <div className="mt-4 overflow-x-auto"><table className="w-full text-left"><thead><tr className="border-b text-sm text-slate-500"><th className="p-3">Name</th><th className="p-3">Email</th><th className="p-3">Role</th><th className="p-3">Created</th></tr></thead><tbody>{staff.map((member) => <tr key={member.id} className="border-b last:border-0"><td className="p-3 font-semibold">{member.full_name || "—"}</td><td className="p-3 text-slate-600">{member.email}</td><td className="p-3">{member.role === "admin" ? <span className="font-bold text-green-700">Admin</span> : <select aria-label={"Role for " + member.email} value={member.role} disabled={updating === member.id} onChange={(event) => updateStaffRole(member.id, event.target.value)} className="rounded-lg border bg-white px-2 py-2 text-sm"><option value="employee">Employee</option><option value="mechanic">Mechanic</option><option value="customer">Customer</option></select>}</td><td className="p-3 text-sm text-slate-500">{formatDate(member.created_at)}</td></tr>)}</tbody></table></div>}
                 </div>
@@ -1836,7 +1836,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
             )}
 
             {activeSection === "customers" && (
-              <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
+              <section className="mt-8 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div><h2 className="text-2xl font-bold text-slate-900">Customers</h2><p className="mt-1 text-sm text-slate-500">Customer accounts and contact information.</p></div>
                   <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-bold">{customers.length} customers</span>
