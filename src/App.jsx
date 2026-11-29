@@ -1308,7 +1308,7 @@ function StaffDashboard({ currentUser }) {
                               {isUpdating ? "Updating..." : "Mark Maya Refund Completed"}
                             </button>
                           ))}
-                          {!ordersShowArchived && ["completed", "cancelled"].includes(order.status) && (
+                          {!ordersShowArchived && ["completed", "cancelled", "expired"].includes(order.status) && (
                             <button type="button" onClick={() => archiveOrder(order)} disabled={isUpdating} className="mb-3 rounded-lg border border-slate-300 px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50">Archive Order</button>
                           )}
                           {actions.length > 0 ? (
