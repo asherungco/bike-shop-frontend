@@ -693,16 +693,30 @@ function StaffDashboard({ currentUser }) {
 
       const [orderResponse, bookingResponse, inventoryResponse, customerResponse, categoryResponse, staffResponse] =
         await Promise.all([
-          apiRequest(`/operations/orders?limit=100&archived=${ordersShowArchived}`),
-          apiRequest(`/bookings?limit=100&archived=${bookingsShowArchived}`),
+          apiRequest(`/operations/orders?limit=100&page=1&archived=${ordersShowArchived}`),
+          apiRequest(`/bookings?limit=100&page=1&archived=${bookingsShowArchived}`),
           apiRequest("/operations/inventory"),
           apiRequest("/operations/customers"),
           apiRequest("/categories"),
           currentUser.role === "admin" ? apiRequest("/auth/staff") : Promise.resolve({ data: [] }),
         ]);
 
-      setOrders(orderResponse.data || []);
-      setBookings(bookingResponse.data || []);
+      // Load every page so dashboard counts and records are not silently capped at 100.
+      const orderPages = orderResponse.pagination?.pages || 1;
+      const bookingPages = bookingResponse.pagination?.pages || 1;
+      const [remainingOrderPages, remainingBookingPages] = await Promise.all([
+        Promise.all(Array.from({ length: Math.max(0, orderPages - 1) }, (_, index) =>
+          apiRequest(`/operations/orders?limit=100&page=${index + 2}&archived=${ordersShowArchived}`)
+        )),
+        Promise.all(Array.from({ length: Math.max(0, bookingPages - 1) }, (_, index) =>
+          apiRequest(`/bookings?limit=100&page=${index + 2}&archived=${bookingsShowArchived}`)
+        )),
+      ]);
+      const allOrders = [ ...(orderResponse.data || []), ...remainingOrderPages.flatMap((page) => page.data || []) ];
+      const allBookings = [ ...(bookingResponse.data || []), ...remainingBookingPages.flatMap((page) => page.data || []) ];
+
+      setOrders(allOrders);
+      setBookings(allBookings);
       setInventory(inventoryResponse.data || []);
       setCustomers(customerResponse.data || []);
       setStaff(staffResponse.data || []);
