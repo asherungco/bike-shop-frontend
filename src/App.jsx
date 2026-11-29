@@ -654,6 +654,8 @@ function StaffDashboard({ currentUser }) {
   const [bookings, setBookings] = useState([]);
   const [inventory, setInventory] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [staff, setStaff] = useState([]);
+  const [newStaff, setNewStaff] = useState({ full_name: "", email: "", password: "", role: "employee" });
   const [adminCategories, setAdminCategories] = useState([]);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [newProduct, setNewProduct] = useState({
@@ -689,19 +691,35 @@ function StaffDashboard({ currentUser }) {
       setLoading(true);
       setError("");
 
-      const [orderResponse, bookingResponse, inventoryResponse, customerResponse, categoryResponse] =
+      const [orderResponse, bookingResponse, inventoryResponse, customerResponse, categoryResponse, staffResponse] =
         await Promise.all([
-          apiRequest(`/operations/orders?limit=100&archived=${ordersShowArchived}`),
-          apiRequest(`/bookings?limit=100&archived=${bookingsShowArchived}`),
+          apiRequest(`/operations/orders?limit=100&page=1&archived=${ordersShowArchived}`),
+          apiRequest(`/bookings?limit=100&page=1&archived=${bookingsShowArchived}`),
           apiRequest("/operations/inventory"),
           apiRequest("/operations/customers"),
           apiRequest("/categories"),
+          currentUser.role === "admin" ? apiRequest("/auth/staff") : Promise.resolve({ data: [] }),
         ]);
 
-      setOrders(orderResponse.data || []);
-      setBookings(bookingResponse.data || []);
+      // Load every page so dashboard counts and records are not silently capped at 100.
+      const orderPages = orderResponse.pagination?.pages || 1;
+      const bookingPages = bookingResponse.pagination?.pages || 1;
+      const [remainingOrderPages, remainingBookingPages] = await Promise.all([
+        Promise.all(Array.from({ length: Math.max(0, orderPages - 1) }, (_, index) =>
+          apiRequest(`/operations/orders?limit=100&page=${index + 2}&archived=${ordersShowArchived}`)
+        )),
+        Promise.all(Array.from({ length: Math.max(0, bookingPages - 1) }, (_, index) =>
+          apiRequest(`/bookings?limit=100&page=${index + 2}&archived=${bookingsShowArchived}`)
+        )),
+      ]);
+      const allOrders = [ ...(orderResponse.data || []), ...remainingOrderPages.flatMap((page) => page.data || []) ];
+      const allBookings = [ ...(bookingResponse.data || []), ...remainingBookingPages.flatMap((page) => page.data || []) ];
+
+      setOrders(allOrders);
+      setBookings(allBookings);
       setInventory(inventoryResponse.data || []);
       setCustomers(customerResponse.data || []);
+      setStaff(staffResponse.data || []);
       setAdminCategories(categoryResponse.data || []);
       setPosCustomerId((current) => current || customerResponse.data?.[0]?.id || "");
       setStockProductId((current) => current || inventoryResponse.data?.[0]?.id || "");
@@ -718,6 +736,25 @@ function StaffDashboard({ currentUser }) {
     }, 0);
     return () => window.clearTimeout(requestId);
   }, [ordersShowArchived, bookingsShowArchived]);
+
+  async function createStaffAccount(event) {
+    event.preventDefault();
+    if (newStaff.full_name.trim().length < 2 || newStaff.password.length < 8) { window.alert("Enter a name and a password with at least 8 characters."); return; }
+    try {
+      setAdminSaving(true);
+      await apiRequest("/auth/staff", { method: "POST", body: JSON.stringify({ full_name: newStaff.full_name.trim(), email: newStaff.email.trim(), password: newStaff.password, role: newStaff.role }) });
+      setNewStaff({ full_name: "", email: "", password: "", role: "employee" });
+      window.alert("Staff account created successfully."); await loadDashboard();
+    } catch (err) { window.alert(err.message || "Unable to create staff account."); }
+    finally { setAdminSaving(false); }
+  }
+
+  async function updateStaffRole(userId, role) {
+    if (!window.confirm("Change this account role? Its dashboard permissions will change immediately.")) { await loadDashboard(); return; }
+    try { setUpdating(userId); await apiRequest("/auth/staff/" + userId + "/role", { method: "PATCH", body: JSON.stringify({ role }) }); await loadDashboard(); }
+    catch (err) { window.alert(err.message || "Unable to update account role."); await loadDashboard(); }
+    finally { setUpdating(""); }
+  }
 
   async function createAdminCategory(event) {
     event.preventDefault();
@@ -1084,7 +1121,7 @@ function StaffDashboard({ currentUser }) {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl font-black text-slate-900">
-              Staff Dashboard
+              {currentUser.role === "admin" ? "Admin Dashboard" : "Staff Dashboard"}
             </h1>
 
             <p className="mt-2 text-slate-600">
@@ -1113,6 +1150,7 @@ function StaffDashboard({ currentUser }) {
             { id: "repairs", label: "Repair Bookings" },
             { id: "inventory", label: "Inventory" },
             { id: "customers", label: "Customers" },
+            ...(currentUser.role === "admin" ? [{ id: "staff", label: "Staff Management" }] : []),
           ].map((item) => (
             <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} className={`rounded-xl px-4 py-3 text-sm font-bold transition ${activeSection === item.id ? "bg-green-700 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}>
               {item.label}
@@ -1691,6 +1729,26 @@ function StaffDashboard({ currentUser }) {
             </section>
             )}
 
+
+            {activeSection === "staff" && currentUser.role === "admin" && (
+              <section className="mt-8 space-y-6">
+                <div className="rounded-2xl bg-white p-6 shadow-sm">
+                  <h2 className="text-2xl font-bold text-slate-900">Staff Management</h2>
+                  <p className="mt-1 text-sm text-slate-500">Create employee and mechanic accounts and manage existing staff roles.</p>
+                  <form onSubmit={createStaffAccount} className="mt-6 grid gap-3 md:grid-cols-2">
+                    <input value={newStaff.full_name} onChange={(event) => setNewStaff((value) => ({ ...value, full_name: event.target.value }))} required minLength={2} maxLength={120} placeholder="Full name" className="rounded-lg border px-3 py-3 text-sm" />
+                    <input type="email" value={newStaff.email} onChange={(event) => setNewStaff((value) => ({ ...value, email: event.target.value }))} required maxLength={254} placeholder="Email address" className="rounded-lg border px-3 py-3 text-sm" />
+                    <input type="password" value={newStaff.password} onChange={(event) => setNewStaff((value) => ({ ...value, password: event.target.value }))} required minLength={8} maxLength={72} placeholder="Temporary password (8+ characters)" className="rounded-lg border px-3 py-3 text-sm" />
+                    <select value={newStaff.role} onChange={(event) => setNewStaff((value) => ({ ...value, role: event.target.value }))} className="rounded-lg border bg-white px-3 py-3 text-sm"><option value="employee">Employee</option><option value="mechanic">Mechanic</option></select>
+                    <button type="submit" disabled={adminSaving} className="rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50 md:col-span-2">{adminSaving ? "Creating..." : "Create Staff Account"}</button>
+                  </form>
+                </div>
+                <div className="rounded-2xl bg-white p-6 shadow-sm">
+                  <div className="flex items-center justify-between gap-3"><h3 className="text-xl font-bold">Existing Staff</h3><span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-bold">{staff.length} accounts</span></div>
+                  {staff.length === 0 ? <p className="py-8 text-center text-slate-500">No staff accounts found.</p> : <div className="mt-4 overflow-x-auto"><table className="w-full text-left"><thead><tr className="border-b text-sm text-slate-500"><th className="p-3">Name</th><th className="p-3">Email</th><th className="p-3">Role</th><th className="p-3">Created</th></tr></thead><tbody>{staff.map((member) => <tr key={member.id} className="border-b last:border-0"><td className="p-3 font-semibold">{member.full_name || "—"}</td><td className="p-3 text-slate-600">{member.email}</td><td className="p-3">{member.role === "admin" ? <span className="font-bold text-green-700">Admin</span> : <select aria-label={"Role for " + member.email} value={member.role} disabled={updating === member.id} onChange={(event) => updateStaffRole(member.id, event.target.value)} className="rounded-lg border bg-white px-2 py-2 text-sm"><option value="employee">Employee</option><option value="mechanic">Mechanic</option><option value="customer">Customer</option></select>}</td><td className="p-3 text-sm text-slate-500">{formatDate(member.created_at)}</td></tr>)}</tbody></table></div>}
+                </div>
+              </section>
+            )}
 
             {activeSection === "customers" && (
               <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
