@@ -253,6 +253,7 @@ function AIBikeAssistant() {
 function App() {
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
+  const [storeRefreshKey, setStoreRefreshKey] = useState(0);
   const [cart, setCart] = useState([]);
   const [cartLoading, setCartLoading] = useState(false);
   const [cartError, setCartError] = useState("");
@@ -314,7 +315,7 @@ function App() {
     }
 
     loadStoreData();
-  }, []);
+  }, [storeRefreshKey]);
 
   useEffect(() => {
     let active = true;
@@ -526,7 +527,7 @@ function App() {
               element={
                 currentUser &&
                 ["admin", "employee", "mechanic"].includes(currentUser.role)
-                  ? <StaffDashboard currentUser={currentUser} />
+                  ? <StaffDashboard currentUser={currentUser} onProductChanged={() => setStoreRefreshKey((value) => value + 1)} />
                   : <Navigate to="/login" replace />
               }
             />
@@ -648,7 +649,7 @@ function App() {
 
 
 
-function StaffDashboard({ currentUser }) {
+function StaffDashboard({ currentUser, onProductChanged }) {
   const [activeSection, setActiveSection] = useState("overview");
   const [orders, setOrders] = useState([]);
   const [bookings, setBookings] = useState([]);
@@ -664,7 +665,6 @@ function StaffDashboard({ currentUser }) {
   });
   const [stockProductId, setStockProductId] = useState("");
   const [stockNewQty, setStockNewQty] = useState("");
-  const [stockReason, setStockReason] = useState("");
   const [adminSaving, setAdminSaving] = useState(false);
   const [posItems, setPosItems] = useState([]);
   const [posCustomerId, setPosCustomerId] = useState("");
@@ -807,7 +807,8 @@ function StaffDashboard({ currentUser }) {
         sku: "", name: "", category_id: "", kind: "bike",
         price: "", stock_qty: "0", description: "", image_url: ""
       });
-      window.alert("Product created.");
+      window.alert("Product created. It is now published to the shop.");
+      onProductChanged?.();
       await loadDashboard();
     } catch (err) {
       window.alert(err.message || "Unable to create product.");
@@ -2505,9 +2506,7 @@ function ProductCard({ product, addToCart, currentUser }) {
               <ShoppingBag size={17} />
               <span>Add</span>
             </button>
-          ) : currentUser ? (
-            <span className="text-xs font-semibold text-slate-400">Customer account required</span>
-          ) : (
+          ) : !currentUser ? (
             <Link
               to="/login"
               className="flex items-center gap-2 rounded-full border border-green-700 bg-green-50 px-4 py-3 text-sm font-bold text-green-700 transition hover:bg-green-700 hover:text-white"
