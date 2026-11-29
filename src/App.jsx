@@ -1683,17 +1683,31 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                     </form>
 
                     <div className="space-y-6">
-                      <form onSubmit={adjustAdminStock} className="rounded-xl border border-slate-200 p-5">
-                        <h3 className="text-lg font-black">Adjust Inventory Stock</h3>
-                        <div className="mt-4 grid gap-3">
-                          <select value={stockProductId} onChange={(event) => setStockProductId(event.target.value)} required className="rounded-lg border bg-white px-3 py-2 text-sm">
-                            <option value="">Select product</option>
-                            {inventory.map((product) => <option key={product.id} value={product.id}>{product.name} — current: {product.stock_qty}</option>)}
-                          </select>
-                          <input type="number" min="0" step="1" value={stockNewQty} onChange={(event) => setStockNewQty(event.target.value)} required placeholder="New stock quantity" className="rounded-lg border px-3 py-2 text-sm" />
-                          <input value={stockReason} onChange={(event) => setStockReason(event.target.value)} required minLength={3} maxLength={250} placeholder="Reason for adjustment" className="rounded-lg border px-3 py-2 text-sm" />
+                      <form onSubmit={adjustAdminStock} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-700">＋</div>
+                          <div>
+                            <h3 className="text-lg font-black text-slate-900">Restock a product</h3>
+                            <p className="text-xs text-slate-500">Add units to the current stock count</p>
+                          </div>
                         </div>
-                        <button type="submit" disabled={adminSaving} className="mt-4 rounded-lg bg-blue-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{adminSaving ? "Saving..." : "Save Stock Adjustment"}</button>
+                        <label className="mt-5 block text-sm font-semibold text-slate-700">Choose product
+                          <select value={stockProductId} onChange={(event) => setStockProductId(event.target.value)} required className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100">
+                            <option value="">Select a product</option>
+                            {inventory.map((product) => <option key={product.id} value={product.id}>{product.name} · {product.stock_qty} currently in stock</option>)}
+                          </select>
+                        </label>
+                        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                          <div className="rounded-xl bg-slate-50 p-4">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Current stock</p>
+                            <p className="mt-1 text-2xl font-black text-slate-900">{inventory.find((product) => product.id === stockProductId)?.stock_qty ?? "—"}</p>
+                          </div>
+                          <label className="text-sm font-semibold text-slate-700">Units to add
+                            <input type="number" min="1" step="1" value={stockNewQty} onChange={(event) => setStockNewQty(event.target.value)} required placeholder="e.g. 10" className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100" />
+                          </label>
+                        </div>
+                        <p className="mt-3 text-xs text-slate-500">Stock will increase by the quantity you enter. No adjustment note is needed.</p>
+                        <button type="submit" disabled={adminSaving || !stockProductId || !stockNewQty} className="mt-5 w-full rounded-xl bg-blue-700 px-5 py-3.5 text-sm font-bold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">{adminSaving ? "Updating stock..." : "Add Stock"}</button>
                       </form>
 
                       <form onSubmit={createAdminCategory} className="rounded-xl border border-slate-200 p-5">
