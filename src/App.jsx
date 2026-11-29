@@ -253,6 +253,7 @@ function AIBikeAssistant() {
 function App() {
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
+  const [storeRefreshKey, setStoreRefreshKey] = useState(0);
   const [cart, setCart] = useState([]);
   const [cartLoading, setCartLoading] = useState(false);
   const [cartError, setCartError] = useState("");
@@ -314,7 +315,7 @@ function App() {
     }
 
     loadStoreData();
-  }, []);
+  }, [storeRefreshKey]);
 
   useEffect(() => {
     let active = true;
@@ -526,7 +527,7 @@ function App() {
               element={
                 currentUser &&
                 ["admin", "employee", "mechanic"].includes(currentUser.role)
-                  ? <StaffDashboard currentUser={currentUser} />
+                  ? <StaffDashboard currentUser={currentUser} onProductChanged={() => setStoreRefreshKey((value) => value + 1)} />
                   : <Navigate to="/login" replace />
               }
             />
@@ -648,7 +649,7 @@ function App() {
 
 
 
-function StaffDashboard({ currentUser }) {
+function StaffDashboard({ currentUser, onProductChanged }) {
   const [activeSection, setActiveSection] = useState("overview");
   const [orders, setOrders] = useState([]);
   const [bookings, setBookings] = useState([]);
@@ -664,7 +665,6 @@ function StaffDashboard({ currentUser }) {
   });
   const [stockProductId, setStockProductId] = useState("");
   const [stockNewQty, setStockNewQty] = useState("");
-  const [stockReason, setStockReason] = useState("");
   const [adminSaving, setAdminSaving] = useState(false);
   const [posItems, setPosItems] = useState([]);
   const [posCustomerId, setPosCustomerId] = useState("");
@@ -807,7 +807,8 @@ function StaffDashboard({ currentUser }) {
         sku: "", name: "", category_id: "", kind: "bike",
         price: "", stock_qty: "0", description: "", image_url: ""
       });
-      window.alert("Product created.");
+      window.alert("Product created. It is now published to the shop.");
+      onProductChanged?.();
       await loadDashboard();
     } catch (err) {
       window.alert(err.message || "Unable to create product.");
@@ -818,11 +819,15 @@ function StaffDashboard({ currentUser }) {
 
   async function adjustAdminStock(event) {
     event.preventDefault();
-    const quantity = Number(stockNewQty);
-    if (!stockProductId || !Number.isInteger(quantity) || quantity < 0 || stockReason.trim().length < 3) {
-      window.alert("Choose a product, enter a valid stock quantity, and provide a reason.");
+    const quantityToAdd = Number(stockNewQty);
+    const selectedProduct = inventory.find((product) => product.id === stockProductId);
+
+    if (!selectedProduct || !Number.isInteger(quantityToAdd) || quantityToAdd < 1) {
+      window.alert("Choose a product and enter a whole-number quantity greater than zero.");
       return;
     }
+
+    const updatedQuantity = Number(selectedProduct.stock_qty || 0) + quantityToAdd;
 
     try {
       setAdminSaving(true);
@@ -830,16 +835,15 @@ function StaffDashboard({ currentUser }) {
         method: "PATCH",
         body: JSON.stringify({
           product_id: stockProductId,
-          new_qty: quantity,
-          reason: stockReason.trim(),
+          new_qty: updatedQuantity,
+          reason: "Admin stock replenishment",
         }),
       });
-      setStockReason("");
       setStockNewQty("");
-      window.alert("Inventory stock updated.");
+      window.alert("Stock replenished. " + selectedProduct.name + " now has " + updatedQuantity + " unit(s).");
       await loadDashboard();
     } catch (err) {
-      window.alert(err.message || "Unable to adjust stock.");
+      window.alert(err.message || "Unable to restock product.");
     } finally {
       setAdminSaving(false);
     }
@@ -1115,20 +1119,21 @@ function StaffDashboard({ currentUser }) {
   ).length;
 
   return (
-    <div className="min-h-screen bg-slate-100 px-4 py-8 md:px-6">
+    <div className="min-h-screen bg-gradient-to-br from-slate-100 via-white to-green-50/60 px-3 py-5 sm:px-5 sm:py-8 md:px-6">
       <div className="mx-auto max-w-7xl">
         {/* HEADER */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-col gap-5 rounded-3xl bg-gradient-to-r from-slate-950 via-slate-900 to-green-950 p-5 text-white shadow-xl sm:flex-row sm:items-center sm:justify-between sm:p-8">
           <div>
-            <h1 className="text-3xl font-black text-slate-900">
+            <p className="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-green-300">Bike Shop Operations</p>
+            <h1 className="text-2xl font-black text-white sm:text-3xl">
               {currentUser.role === "admin" ? "Admin Dashboard" : "Staff Dashboard"}
             </h1>
 
-            <p className="mt-2 text-slate-600">
-              Welcome, {currentUser.full_name || currentUser.email}
+            <p className="mt-2 text-sm text-slate-300">
+              Welcome back, {currentUser.full_name || currentUser.email}
             </p>
 
-            <p className="font-bold capitalize text-green-700">
+            <p className="mt-3 inline-flex rounded-full border border-green-400/30 bg-green-400/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-green-300">
               {currentUser.role}
             </p>
           </div>
@@ -1136,13 +1141,13 @@ function StaffDashboard({ currentUser }) {
           <button
             onClick={loadDashboard}
             disabled={loading}
-            className="rounded-lg bg-green-700 px-5 py-3 font-bold text-white disabled:opacity-50"
+            className="w-full rounded-xl border border-white/15 bg-white/10 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/20 disabled:opacity-50 sm:w-auto"
           >
             {loading ? "Refreshing..." : "Refresh Dashboard"}
           </button>
         </div>
 
-        <nav className="mt-8 flex flex-wrap gap-2 rounded-2xl bg-white p-3 shadow-sm" aria-label="Staff dashboard sections">
+        <nav className="mt-5 flex flex-nowrap gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-sm sm:mt-7 sm:p-3" aria-label="Staff dashboard sections">
           {[
             { id: "overview", label: "Overview" },
             { id: "orders", label: "Customer Orders" },
@@ -1152,7 +1157,7 @@ function StaffDashboard({ currentUser }) {
             { id: "customers", label: "Customers" },
             ...(currentUser.role === "admin" ? [{ id: "staff", label: "Staff Management" }] : []),
           ].map((item) => (
-            <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} className={`rounded-xl px-4 py-3 text-sm font-bold transition ${activeSection === item.id ? "bg-green-700 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}>
+            <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} className={`shrink-0 whitespace-nowrap rounded-xl px-4 py-3 text-sm font-bold transition ${activeSection === item.id ? "bg-green-700 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}>
               {item.label}
             </button>
           ))}
@@ -1176,28 +1181,28 @@ function StaffDashboard({ currentUser }) {
           <>
             {activeSection === "overview" && (
               <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-xl bg-white p-6 shadow-sm">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:p-6">
                 <p className="text-sm text-slate-500">Total Orders</p>
                 <p className="mt-2 text-3xl font-black">
                   {orders.length}
                 </p>
               </div>
 
-              <div className="rounded-xl bg-white p-6 shadow-sm">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:p-6">
                 <p className="text-sm text-slate-500">Orders to Process</p>
                 <p className="mt-2 text-3xl font-black">
                   {paidOrders}
                 </p>
               </div>
 
-              <div className="rounded-xl bg-white p-6 shadow-sm">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:p-6">
                 <p className="text-sm text-slate-500">Total Bookings</p>
                 <p className="mt-2 text-3xl font-black">
                   {bookings.length}
                 </p>
               </div>
 
-              <div className="rounded-xl bg-white p-6 shadow-sm">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:p-6">
                 <p className="text-sm text-slate-500">Active Bookings</p>
                 <p className="mt-2 text-3xl font-black">
                   {activeBookings}
@@ -1209,7 +1214,7 @@ function StaffDashboard({ currentUser }) {
 
 
             {activeSection === "orders" && (
-            <section className="mt-10 rounded-2xl bg-white p-6 shadow-sm">
+            <section className="mt-10 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-2xl font-bold text-slate-900">
@@ -1292,13 +1297,16 @@ function StaffDashboard({ currentUser }) {
                               {order.order_items.map((item) => (
                                 <div
                                   key={item.id}
-                                  className="flex justify-between gap-3 text-sm"
+                                  className="flex items-center justify-between gap-3 rounded-xl bg-white p-2.5 text-sm"
                                 >
-                                  <span className="text-slate-700">
-                                    {item.product_name} × {item.quantity}
+                                  <span className="flex min-w-0 items-center gap-3 text-slate-700">
+                                    <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100">
+                                      {item.products?.image_url ? <img src={item.products.image_url} alt={item.product_name} className="h-full w-full object-contain" /> : <span>🚲</span>}
+                                    </span>
+                                    <span className="min-w-0"><span className="block break-words font-semibold">{item.product_name}</span><span className="text-xs text-slate-500">Quantity: {item.quantity}</span></span>
                                   </span>
 
-                                  <span className="font-semibold">
+                                  <span className="shrink-0 font-semibold">
                                     {formatMoney(
                                       Number(item.unit_price_centavos) *
                                         Number(item.quantity)
@@ -1388,7 +1396,7 @@ function StaffDashboard({ currentUser }) {
 
 
             {activeSection === "pos" && (
-            <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
+            <section className="mt-8 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
               <div>
                 <h2 className="text-2xl font-bold text-slate-900">Point of Sale</h2>
                 <p className="mt-1 text-sm text-slate-500">Create an in-store cash sale for a registered customer.</p>
@@ -1464,7 +1472,7 @@ function StaffDashboard({ currentUser }) {
 
 
             {activeSection === "repairs" && (
-            <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
+            <section className="mt-8 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-2xl font-bold text-slate-900">
@@ -1611,7 +1619,7 @@ function StaffDashboard({ currentUser }) {
 
 
             {activeSection === "inventory" && (
-            <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
+            <section className="mt-8 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
               <h2 className="text-2xl font-bold text-slate-900">
                 Inventory
               </h2>
@@ -1623,38 +1631,87 @@ function StaffDashboard({ currentUser }) {
               {currentUser.role === "admin" && (
                 <div className="mt-6 space-y-6">
                   <div className="grid gap-6 lg:grid-cols-2">
-                    <form onSubmit={createAdminProduct} className="rounded-xl border border-slate-200 p-5">
-                      <h3 className="text-lg font-black">Add Product</h3>
-                      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                        <input value={newProduct.name} onChange={(event) => setNewProduct((current) => ({ ...current, name: event.target.value }))} required maxLength={160} placeholder="Product name" className="rounded-lg border px-3 py-2 text-sm" />
-                        <input value={newProduct.sku} onChange={(event) => setNewProduct((current) => ({ ...current, sku: event.target.value }))} required maxLength={80} placeholder="SKU" className="rounded-lg border px-3 py-2 text-sm" />
-                        <select value={newProduct.category_id} onChange={(event) => setNewProduct((current) => ({ ...current, category_id: event.target.value }))} className="rounded-lg border bg-white px-3 py-2 text-sm">
-                          <option value="">No category</option>
-                          {adminCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-                        </select>
-                        <select value={newProduct.kind} onChange={(event) => setNewProduct((current) => ({ ...current, kind: event.target.value }))} className="rounded-lg border bg-white px-3 py-2 text-sm">
-                          <option value="bike">Bike</option><option value="part">Part</option><option value="accessory">Accessory</option>
-                        </select>
-                        <input type="number" min="0" step="0.01" value={newProduct.price} onChange={(event) => setNewProduct((current) => ({ ...current, price: event.target.value }))} required placeholder="Price in PHP" className="rounded-lg border px-3 py-2 text-sm" />
-                        <input type="number" min="0" step="1" value={newProduct.stock_qty} onChange={(event) => setNewProduct((current) => ({ ...current, stock_qty: event.target.value }))} required placeholder="Initial stock" className="rounded-lg border px-3 py-2 text-sm" />
-                        <input value={newProduct.image_url} onChange={(event) => setNewProduct((current) => ({ ...current, image_url: event.target.value }))} placeholder="Image URL (optional)" className="rounded-lg border px-3 py-2 text-sm sm:col-span-2" />
-                        <textarea value={newProduct.description} onChange={(event) => setNewProduct((current) => ({ ...current, description: event.target.value }))} rows={2} placeholder="Description" className="rounded-lg border px-3 py-2 text-sm sm:col-span-2" />
+                    <form onSubmit={createAdminProduct} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                      <div className="border-b border-slate-100 bg-slate-50 px-5 py-4 sm:px-6">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-100 text-green-700">＋</div>
+                          <div>
+                            <h3 className="text-lg font-black text-slate-900">Add a new product</h3>
+                            <p className="text-xs text-slate-500">Create a listing and publish it to your customer shop</p>
+                          </div>
+                        </div>
                       </div>
-                      <button type="submit" disabled={adminSaving} className="mt-4 rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{adminSaving ? "Saving..." : "Create Product"}</button>
+                      <div className="grid gap-5 p-5 sm:p-6">
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <label className="text-sm font-semibold text-slate-700 sm:col-span-2">Product name
+                            <input value={newProduct.name} onChange={(event) => setNewProduct((current) => ({ ...current, name: event.target.value }))} required maxLength={160} placeholder="e.g. Trailblazer Mountain Bike 29" className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none transition focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+                          </label>
+                          <label className="text-sm font-semibold text-slate-700">SKU / Item code
+                            <input value={newProduct.sku} onChange={(event) => setNewProduct((current) => ({ ...current, sku: event.target.value }))} required maxLength={80} placeholder="e.g. BIKE-MTB-001" className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+                          </label>
+                          <label className="text-sm font-semibold text-slate-700">Product type
+                            <select value={newProduct.kind} onChange={(event) => setNewProduct((current) => ({ ...current, kind: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100">
+                              <option value="bike">Bicycle</option><option value="part">Bike part</option><option value="accessory">Accessory</option>
+                            </select>
+                          </label>
+                          <label className="text-sm font-semibold text-slate-700">Category
+                            <select value={newProduct.category_id} onChange={(event) => setNewProduct((current) => ({ ...current, category_id: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100">
+                              <option value="">Choose a category</option>
+                              {adminCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                            </select>
+                          </label>
+                          <label className="text-sm font-semibold text-slate-700">Selling price (PHP)
+                            <input type="number" min="0" step="0.01" value={newProduct.price} onChange={(event) => setNewProduct((current) => ({ ...current, price: event.target.value }))} required placeholder="0.00" className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+                          </label>
+                          <label className="text-sm font-semibold text-slate-700">Starting stock
+                            <input type="number" min="0" step="1" value={newProduct.stock_qty} onChange={(event) => setNewProduct((current) => ({ ...current, stock_qty: event.target.value }))} required placeholder="0" className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+                          </label>
+                        </div>
+                        <label className="text-sm font-semibold text-slate-700">Product image URL <span className="font-normal text-slate-400">(optional)</span>
+                          <input type="url" value={newProduct.image_url} onChange={(event) => setNewProduct((current) => ({ ...current, image_url: event.target.value }))} placeholder="https://example.com/product-image.jpg" className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+                        </label>
+                        {newProduct.image_url.trim() && (
+                          <div className="flex items-center gap-4 rounded-xl bg-slate-50 p-3">
+                            <img src={newProduct.image_url} alt="Product preview" className="h-20 w-20 rounded-lg bg-white object-contain" onError={(event) => { event.currentTarget.style.display = "none"; }} />
+                            <p className="text-xs text-slate-500">Image preview</p>
+                          </div>
+                        )}
+                        <label className="text-sm font-semibold text-slate-700">Product description
+                          <textarea value={newProduct.description} onChange={(event) => setNewProduct((current) => ({ ...current, description: event.target.value }))} rows={3} maxLength={5000} placeholder="Describe the product, key features, size, compatibility, or materials..." className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+                        </label>
+                        <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                          <p className="text-xs leading-relaxed text-slate-500">Products are published to the Shop as soon as they are created.</p>
+                          <button type="submit" disabled={adminSaving} className="rounded-xl bg-green-700 px-6 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50">{adminSaving ? "Publishing..." : "Create & Publish Product"}</button>
+                        </div>
+                      </div>
                     </form>
 
                     <div className="space-y-6">
-                      <form onSubmit={adjustAdminStock} className="rounded-xl border border-slate-200 p-5">
-                        <h3 className="text-lg font-black">Adjust Inventory Stock</h3>
-                        <div className="mt-4 grid gap-3">
-                          <select value={stockProductId} onChange={(event) => setStockProductId(event.target.value)} required className="rounded-lg border bg-white px-3 py-2 text-sm">
-                            <option value="">Select product</option>
-                            {inventory.map((product) => <option key={product.id} value={product.id}>{product.name} — current: {product.stock_qty}</option>)}
-                          </select>
-                          <input type="number" min="0" step="1" value={stockNewQty} onChange={(event) => setStockNewQty(event.target.value)} required placeholder="New stock quantity" className="rounded-lg border px-3 py-2 text-sm" />
-                          <input value={stockReason} onChange={(event) => setStockReason(event.target.value)} required minLength={3} maxLength={250} placeholder="Reason for adjustment" className="rounded-lg border px-3 py-2 text-sm" />
+                      <form onSubmit={adjustAdminStock} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-700">＋</div>
+                          <div>
+                            <h3 className="text-lg font-black text-slate-900">Restock a product</h3>
+                            <p className="text-xs text-slate-500">Add units to the current stock count</p>
+                          </div>
                         </div>
-                        <button type="submit" disabled={adminSaving} className="mt-4 rounded-lg bg-blue-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{adminSaving ? "Saving..." : "Save Stock Adjustment"}</button>
+                        <label className="mt-5 block text-sm font-semibold text-slate-700">Choose product
+                          <select value={stockProductId} onChange={(event) => setStockProductId(event.target.value)} required className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100">
+                            <option value="">Select a product</option>
+                            {inventory.map((product) => <option key={product.id} value={product.id}>{product.name} · {product.stock_qty} currently in stock</option>)}
+                          </select>
+                        </label>
+                        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                          <div className="rounded-xl bg-slate-50 p-4">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Current stock</p>
+                            <p className="mt-1 text-2xl font-black text-slate-900">{inventory.find((product) => product.id === stockProductId)?.stock_qty ?? "—"}</p>
+                          </div>
+                          <label className="text-sm font-semibold text-slate-700">Units to add
+                            <input type="number" min="1" step="1" value={stockNewQty} onChange={(event) => setStockNewQty(event.target.value)} required placeholder="e.g. 10" className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100" />
+                          </label>
+                        </div>
+                        <p className="mt-3 text-xs text-slate-500">Stock will increase by the quantity you enter. No adjustment note is needed.</p>
+                        <button type="submit" disabled={adminSaving || !stockProductId || !stockNewQty} className="mt-5 w-full rounded-xl bg-blue-700 px-5 py-3.5 text-sm font-bold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">{adminSaving ? "Updating stock..." : "Add Stock"}</button>
                       </form>
 
                       <form onSubmit={createAdminCategory} className="rounded-xl border border-slate-200 p-5">
@@ -1674,7 +1731,31 @@ function StaffDashboard({ currentUser }) {
                   No inventory found.
                 </p>
               ) : (
-                <div className="mt-5 overflow-x-auto">
+                <>
+                <div className="mt-5 space-y-3 md:hidden">
+                  {inventory.map((product) => (
+                    <article key={product.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                      <div className="flex gap-3">
+                        <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-50">
+                          {product.image_url ? <img src={product.image_url} alt={product.name} className="h-full w-full object-contain" /> : <span className="text-3xl">🚲</span>}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="break-words font-bold text-slate-900">{product.name}</h3>
+                          <p className="mt-1 text-xs text-slate-500">SKU: {product.sku || "—"}</p>
+                          <p className="mt-2 text-sm font-bold text-slate-800">{product.stock_qty} in stock</p>
+                          <span className={`mt-1 inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${!product.is_active ? "bg-slate-100 text-slate-600" : product.stock_qty === 0 ? "bg-red-50 text-red-700" : product.stock_qty <= 5 ? "bg-amber-50 text-amber-700" : "bg-green-50 text-green-700"}`}>
+                            {!product.is_active ? "Inactive" : product.stock_qty === 0 ? "Out of stock" : product.stock_qty <= 5 ? "Low stock" : "Available"}
+                          </span>
+                        </div>
+                      </div>
+                      {currentUser.role === "admin" && <div className="mt-3 flex gap-4 border-t border-slate-100 pt-3">
+                        <button onClick={() => editAdminProduct(product)} disabled={adminSaving} className="text-sm font-bold text-blue-700 disabled:opacity-50">Edit</button>
+                        {product.is_active && <button onClick={() => deactivateAdminProduct(product)} disabled={adminSaving} className="text-sm font-bold text-red-600 disabled:opacity-50">Deactivate</button>}
+                      </div>}
+                    </article>
+                  ))}
+                </div>
+                <div className="mt-5 hidden overflow-x-auto md:block">
                   <table className="w-full text-left">
                     <thead>
                       <tr className="border-b text-sm text-slate-500">
@@ -1689,8 +1770,13 @@ function StaffDashboard({ currentUser }) {
                     <tbody>
                       {inventory.map((product) => (
                         <tr key={product.id} className="border-b">
-                          <td className="p-3 font-semibold">
-                            {product.name}
+                          <td className="p-3">
+                            <div className="flex min-w-52 items-center gap-3">
+                              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-50">
+                                {product.image_url ? <img src={product.image_url} alt={product.name} className="h-full w-full object-contain" /> : <span>🚲</span>}
+                              </div>
+                              <span className="font-semibold">{product.name}</span>
+                            </div>
                           </td>
 
                           <td className="p-3">
@@ -1725,6 +1811,7 @@ function StaffDashboard({ currentUser }) {
                     </tbody>
                   </table>
                 </div>
+                </>
               )}
             </section>
             )}
@@ -1732,7 +1819,7 @@ function StaffDashboard({ currentUser }) {
 
             {activeSection === "staff" && currentUser.role === "admin" && (
               <section className="mt-8 space-y-6">
-                <div className="rounded-2xl bg-white p-6 shadow-sm">
+                <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
                   <h2 className="text-2xl font-bold text-slate-900">Staff Management</h2>
                   <p className="mt-1 text-sm text-slate-500">Create employee and mechanic accounts and manage existing staff roles.</p>
                   <form onSubmit={createStaffAccount} className="mt-6 grid gap-3 md:grid-cols-2">
@@ -1743,7 +1830,7 @@ function StaffDashboard({ currentUser }) {
                     <button type="submit" disabled={adminSaving} className="rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50 md:col-span-2">{adminSaving ? "Creating..." : "Create Staff Account"}</button>
                   </form>
                 </div>
-                <div className="rounded-2xl bg-white p-6 shadow-sm">
+                <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
                   <div className="flex items-center justify-between gap-3"><h3 className="text-xl font-bold">Existing Staff</h3><span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-bold">{staff.length} accounts</span></div>
                   {staff.length === 0 ? <p className="py-8 text-center text-slate-500">No staff accounts found.</p> : <div className="mt-4 overflow-x-auto"><table className="w-full text-left"><thead><tr className="border-b text-sm text-slate-500"><th className="p-3">Name</th><th className="p-3">Email</th><th className="p-3">Role</th><th className="p-3">Created</th></tr></thead><tbody>{staff.map((member) => <tr key={member.id} className="border-b last:border-0"><td className="p-3 font-semibold">{member.full_name || "—"}</td><td className="p-3 text-slate-600">{member.email}</td><td className="p-3">{member.role === "admin" ? <span className="font-bold text-green-700">Admin</span> : <select aria-label={"Role for " + member.email} value={member.role} disabled={updating === member.id} onChange={(event) => updateStaffRole(member.id, event.target.value)} className="rounded-lg border bg-white px-2 py-2 text-sm"><option value="employee">Employee</option><option value="mechanic">Mechanic</option><option value="customer">Customer</option></select>}</td><td className="p-3 text-sm text-slate-500">{formatDate(member.created_at)}</td></tr>)}</tbody></table></div>}
                 </div>
@@ -1751,7 +1838,7 @@ function StaffDashboard({ currentUser }) {
             )}
 
             {activeSection === "customers" && (
-              <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
+              <section className="mt-8 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div><h2 className="text-2xl font-bold text-slate-900">Customers</h2><p className="mt-1 text-sm text-slate-500">Customer accounts and contact information.</p></div>
                   <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-bold">{customers.length} customers</span>
@@ -2505,9 +2592,7 @@ function ProductCard({ product, addToCart, currentUser }) {
               <ShoppingBag size={17} />
               <span>Add</span>
             </button>
-          ) : currentUser ? (
-            <span className="text-xs font-semibold text-slate-400">Customer account required</span>
-          ) : (
+          ) : !currentUser ? (
             <Link
               to="/login"
               className="flex items-center gap-2 rounded-full border border-green-700 bg-green-50 px-4 py-3 text-sm font-bold text-green-700 transition hover:bg-green-700 hover:text-white"
@@ -2515,7 +2600,7 @@ function ProductCard({ product, addToCart, currentUser }) {
               <ShoppingBag size={17} />
               <span>Log in to add</span>
             </Link>
-          )}
+          ) : null}
         </div>
       </div>
     </article>

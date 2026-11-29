@@ -2,7 +2,7 @@ name: Frontend validation
 
 on:
   push:
-    branches: [main, feature/customer-shopping-flow, feature/admin-dashboard]
+    branches: [main, feature/customer-shopping-flow, feature/admin-dashboard, fix/admin-inventory-polish]
   pull_request:
     branches: [main, feature/customer-shopping-flow]
 
