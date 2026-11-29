@@ -819,11 +819,15 @@ function StaffDashboard({ currentUser, onProductChanged }) {
 
   async function adjustAdminStock(event) {
     event.preventDefault();
-    const quantity = Number(stockNewQty);
-    if (!stockProductId || !Number.isInteger(quantity) || quantity < 0 || stockReason.trim().length < 3) {
-      window.alert("Choose a product, enter a valid stock quantity, and provide a reason.");
+    const quantityToAdd = Number(stockNewQty);
+    const selectedProduct = inventory.find((product) => product.id === stockProductId);
+
+    if (!selectedProduct || !Number.isInteger(quantityToAdd) || quantityToAdd < 1) {
+      window.alert("Choose a product and enter a whole-number quantity greater than zero.");
       return;
     }
+
+    const updatedQuantity = Number(selectedProduct.stock_qty || 0) + quantityToAdd;
 
     try {
       setAdminSaving(true);
@@ -831,16 +835,15 @@ function StaffDashboard({ currentUser, onProductChanged }) {
         method: "PATCH",
         body: JSON.stringify({
           product_id: stockProductId,
-          new_qty: quantity,
-          reason: stockReason.trim(),
+          new_qty: updatedQuantity,
+          reason: "Admin stock replenishment",
         }),
       });
-      setStockReason("");
       setStockNewQty("");
-      window.alert("Inventory stock updated.");
+      window.alert("Stock replenished. " + selectedProduct.name + " now has " + updatedQuantity + " unit(s).");
       await loadDashboard();
     } catch (err) {
-      window.alert(err.message || "Unable to adjust stock.");
+      window.alert(err.message || "Unable to restock product.");
     } finally {
       setAdminSaving(false);
     }
