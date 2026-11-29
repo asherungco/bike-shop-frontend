@@ -1119,20 +1119,21 @@ function StaffDashboard({ currentUser, onProductChanged }) {
   ).length;
 
   return (
-    <div className="min-h-screen bg-slate-100 px-4 py-8 md:px-6">
+    <div className="min-h-screen bg-gradient-to-br from-slate-100 via-white to-green-50/60 px-3 py-5 sm:px-5 sm:py-8 md:px-6">
       <div className="mx-auto max-w-7xl">
         {/* HEADER */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-col gap-5 rounded-3xl bg-gradient-to-r from-slate-950 via-slate-900 to-green-950 p-5 text-white shadow-xl sm:flex-row sm:items-center sm:justify-between sm:p-8">
           <div>
-            <h1 className="text-3xl font-black text-slate-900">
+            <p className="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-green-300">Bike Shop Operations</p>
+            <h1 className="text-2xl font-black text-white sm:text-3xl">
               {currentUser.role === "admin" ? "Admin Dashboard" : "Staff Dashboard"}
             </h1>
 
-            <p className="mt-2 text-slate-600">
-              Welcome, {currentUser.full_name || currentUser.email}
+            <p className="mt-2 text-sm text-slate-300">
+              Welcome back, {currentUser.full_name || currentUser.email}
             </p>
 
-            <p className="font-bold capitalize text-green-700">
+            <p className="mt-3 inline-flex rounded-full border border-green-400/30 bg-green-400/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-green-300">
               {currentUser.role}
             </p>
           </div>
@@ -1140,13 +1141,13 @@ function StaffDashboard({ currentUser, onProductChanged }) {
           <button
             onClick={loadDashboard}
             disabled={loading}
-            className="rounded-lg bg-green-700 px-5 py-3 font-bold text-white disabled:opacity-50"
+            className="w-full rounded-xl border border-white/15 bg-white/10 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/20 disabled:opacity-50 sm:w-auto"
           >
             {loading ? "Refreshing..." : "Refresh Dashboard"}
           </button>
         </div>
 
-        <nav className="mt-8 flex flex-wrap gap-2 rounded-2xl bg-white p-3 shadow-sm" aria-label="Staff dashboard sections">
+        <nav className="mt-5 flex flex-nowrap gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-sm sm:mt-7 sm:p-3" aria-label="Staff dashboard sections">
           {[
             { id: "overview", label: "Overview" },
             { id: "orders", label: "Customer Orders" },
@@ -1156,7 +1157,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
             { id: "customers", label: "Customers" },
             ...(currentUser.role === "admin" ? [{ id: "staff", label: "Staff Management" }] : []),
           ].map((item) => (
-            <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} className={`rounded-xl px-4 py-3 text-sm font-bold transition ${activeSection === item.id ? "bg-green-700 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}>
+            <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} className={`shrink-0 whitespace-nowrap rounded-xl px-4 py-3 text-sm font-bold transition ${activeSection === item.id ? "bg-green-700 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}>
               {item.label}
             </button>
           ))}
@@ -1180,28 +1181,28 @@ function StaffDashboard({ currentUser, onProductChanged }) {
           <>
             {activeSection === "overview" && (
               <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-xl bg-white p-6 shadow-sm">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:p-6">
                 <p className="text-sm text-slate-500">Total Orders</p>
                 <p className="mt-2 text-3xl font-black">
                   {orders.length}
                 </p>
               </div>
 
-              <div className="rounded-xl bg-white p-6 shadow-sm">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:p-6">
                 <p className="text-sm text-slate-500">Orders to Process</p>
                 <p className="mt-2 text-3xl font-black">
                   {paidOrders}
                 </p>
               </div>
 
-              <div className="rounded-xl bg-white p-6 shadow-sm">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:p-6">
                 <p className="text-sm text-slate-500">Total Bookings</p>
                 <p className="mt-2 text-3xl font-black">
                   {bookings.length}
                 </p>
               </div>
 
-              <div className="rounded-xl bg-white p-6 shadow-sm">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:p-6">
                 <p className="text-sm text-slate-500">Active Bookings</p>
                 <p className="mt-2 text-3xl font-black">
                   {activeBookings}
