@@ -1634,12 +1634,12 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                                 {isUpdating ? "Updating..." : "Confirm Booking"}
                               </button>
                             )}
-                            {booking.status === "confirmed" && (
+                            {isMechanic && booking.status === "confirmed" && (
                               <button onClick={() => updateBookingStatus(booking.id, "in_repair")} disabled={isUpdating} className="rounded-lg bg-blue-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
                                 {isUpdating ? "Updating..." : "Start Repair"}
                               </button>
                             )}
-                            {booking.status === "in_repair" && (
+                            {isMechanic && booking.status === "in_repair" && (
                               <button onClick={requestReadyForPickup} disabled={isUpdating} className="rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
                                 {isUpdating ? "Updating..." : "Mark Ready & Set Cost"}
                               </button>
