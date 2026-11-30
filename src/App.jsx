@@ -1771,7 +1771,7 @@ const navLinks = [
           </nav>
 
           <div className="flex items-center gap-3">
-            {currentUser && (
+            {currentUser?.role === "customer" && (
               <Link
                 to="/cart"
                 className="relative rounded-full border border-slate-200 p-2.5 transition hover:bg-slate-50"
@@ -1831,26 +1831,26 @@ const navLinks = [
 
             {currentUser ? (
               <>
-                <Link
-                  to="/cart"
-                  onClick={() => setMobileMenu(false)}
-                  className="flex items-center gap-2 text-slate-700"
-                >
-                  <ShoppingBag size={18} />
-                  Shopping Cart ({cartCount})
-                </Link>
-
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-700">
+                {currentUser.role === "customer" && (
+                  <Link
+                    to="/cart"
+                    onClick={() => setMobileMenu(false)}
+                    className="flex items-center gap-2 text-slate-700"
+                  >
+                    <ShoppingBag size={18} />
+                    Shopping Cart ({cartCount})
+                  </Link>
+                )}
+                <div className="flex items-center justify-between gap-3">
+                  <span className="min-w-0 truncate font-bold text-slate-700">
                     {currentUser.full_name || currentUser.name || currentUser.email}
                   </span>
-
                   <button
                     onClick={() => {
                       setMobileMenu(false);
                       onLogout();
                     }}
-                    className="inline-flex items-center gap-2 rounded-full border border-red-100 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-100"
+                    className="inline-flex shrink-0 items-center gap-2 rounded-full border border-red-100 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-100"
                   >
                     <LogOut size={16} />
                     Sign Out
@@ -2197,25 +2197,25 @@ function ProductCard({ product, addToCart, currentUser }) {
             </span>
           </div>
 
-          {currentUser ? (
-  <button
-    disabled={product.stock_qty <= 0}
-    onClick={() => addToCart?.(product)}
-    className="flex items-center gap-2 rounded-full bg-slate-900 px-4 py-3 text-sm font-bold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-slate-300"
-    aria-label={`Add ${product.name} to cart`}
-  >
-    <ShoppingBag size={17} />
-    <span>Add</span>
-  </button>
-) : (
-  <Link
-    to="/login"
-    className="flex items-center gap-2 rounded-full border border-green-700 bg-green-50 px-4 py-3 text-sm font-bold text-green-700 transition hover:bg-green-700 hover:text-white"
-  >
-    <ShoppingBag size={17} />
-    <span>Log in to add</span>
-  </Link>
-)}
+          {currentUser?.role === "customer" ? (
+            <button
+              disabled={product.stock_qty <= 0}
+              onClick={() => addToCart?.(product)}
+              className="flex items-center gap-2 rounded-full bg-green-700 px-4 py-3 text-sm font-bold text-white transition hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-slate-300"
+              aria-label={`Add ${product.name} to cart`}
+            >
+              <ShoppingBag size={17} />
+              <span>Add to Cart</span>
+            </button>
+          ) : (
+            <Link
+              to={`/product/${product.id}`}
+              className="flex items-center gap-2 rounded-full border border-green-700 bg-green-50 px-4 py-3 text-sm font-bold text-green-700 transition hover:bg-green-700 hover:text-white"
+            >
+              <span>View Product</span>
+              <ChevronRight size={17} />
+            </Link>
+          )}
         </div>
       </div>
     </article>
