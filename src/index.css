@@ -28,26 +28,3 @@ body {
   font-family: Inter, Arial, sans-serif;
   background: #f8fafc;
 }
-
-/* Graphite + emerald theme across the storefront and staff portal */
-:root{color-scheme:dark;--bike-bg:#081321;--bike-surface:#111e30;--bike-border:rgba(148,163,184,.18);--bike-text:#e5edf5;--bike-muted:#9aabbd}
-html{background:var(--bike-bg)}
-body{background:var(--bike-bg);color:var(--bike-text)}
-.bg-white{background-color:var(--bike-surface)!important;color:var(--bike-text)}
-.bg-slate-50{background-color:#0d1a2a!important}
-.bg-slate-100{background-color:#142237!important}
-.border-slate-200,.border-slate-200\/80{border-color:var(--bike-border)!important}
-.text-slate-900{color:#f1f5f9!important}
-.text-slate-800{color:#e2e8f0!important}
-.text-slate-700{color:#cbd5e1!important}
-.text-slate-600,.text-slate-500{color:var(--bike-muted)!important}
-input:not([type=checkbox]):not([type=radio]),select,textarea{background-color:#0d1a2a;color:#e5edf5;border-color:rgba(148,163,184,.28)}
-input::placeholder,textarea::placeholder{color:#8294a8}
-select option{background:#111e30;color:#e5edf5}
-[data-role-dashboard]{color:#e5edf5}
-[data-role-dashboard] section.rounded-2xl,[data-role-dashboard] .bg-white,[data-role-dashboard] .bg-white\/90{background-color:#111e30!important;border-color:rgba(52,211,153,.16)!important;color:#e5edf5}
-[data-role-dashboard] .bg-slate-50{background-color:#0d1a2a!important}
-[data-role-dashboard] .bg-slate-100{background-color:#1a2a3e!important}
-[data-role-dashboard] input,[data-role-dashboard] select,[data-role-dashboard] textarea{background:#0b1727!important;color:#e5edf5!important;border-color:rgba(148,163,184,.25)!important}
-[data-role-dashboard] button:focus-visible,[data-role-dashboard] a:focus-visible,[data-role-dashboard] input:focus-visible,[data-role-dashboard] select:focus-visible,[data-role-dashboard] textarea:focus-visible{outline:2px solid #34d399;outline-offset:2px}
-@media(max-width:639px){[data-role-dashboard]{padding-top:.75rem;padding-bottom:2rem}[data-role-dashboard] aside{border-radius:1.25rem}[data-role-dashboard] aside nav button{min-height:3.25rem}[data-role-dashboard] section.rounded-2xl{padding:1rem}}

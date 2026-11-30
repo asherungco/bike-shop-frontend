@@ -261,9 +261,9 @@ export default function RoleDashboard({ currentUser, onProductChanged }) {
   }
 
   return (
-    <main data-role-dashboard="true" className="min-h-[70vh] bg-[radial-gradient(ellipse_at_top_right,_rgba(16,185,129,0.16),_transparent_42%),linear-gradient(180deg,#07111f_0%,#0b1727_55%,#0a1220_100%)] px-3 py-4 sm:px-5 sm:py-7 lg:px-6">
-      <div className="mx-auto max-w-[1500px] lg:grid lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-7">
-        <aside className="mb-4 rounded-[1.5rem] border border-emerald-400/20 bg-slate-950/95 p-4 text-white shadow-2xl shadow-black/25 sm:mb-6 sm:p-5 lg:sticky lg:top-6 lg:mb-0 lg:h-fit">
+    <main className="min-h-[70vh] bg-[radial-gradient(ellipse_at_top_right,_rgba(16,185,129,0.12),_transparent_42%),linear-gradient(180deg,#f1f5f9_0%,#f8fafc_55%,#eef2f7_100%)] px-3 py-5 sm:px-5 sm:py-8 lg:px-6">
+      <div className="mx-auto max-w-[1500px] lg:grid lg:grid-cols-[250px_minmax(0,1fr)] lg:gap-8">
+        <aside className="mb-5 rounded-2xl border border-slate-800 bg-slate-950 p-4 text-white shadow-xl shadow-slate-950/10 sm:p-5 lg:sticky lg:top-6 lg:mb-0 lg:h-fit">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500 text-lg font-black text-slate-950">B</div>
             <div><p className="font-extrabold tracking-wide">BIKE SHOP</p><p className="text-xs text-slate-400">Operations portal</p></div>
@@ -273,9 +273,9 @@ export default function RoleDashboard({ currentUser, onProductChanged }) {
             <p className="mt-2 font-semibold">{currentUser.full_name || currentUser.email}</p>
             <span className="mt-1 inline-flex rounded-full bg-emerald-400/15 px-2.5 py-1 text-xs font-bold capitalize text-emerald-300">{role}</span>
           </div>
-          <nav className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:mt-6 lg:grid-cols-1 lg:gap-1.5" aria-label="Dashboard sections">
+          <nav className="mt-5 flex gap-2 overflow-x-auto pb-2 lg:mt-6 lg:block lg:space-y-5 lg:overflow-visible lg:pb-0" aria-label="Dashboard sections">
             {navigation.map((item, index) => (
-              <div key={item.id} className="min-w-0">
+              <div key={item.id} className="shrink-0 lg:shrink">
                 {(index === 0 || navigation[index - 1].category !== item.category) && (
                   <p className="mb-2 hidden px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500 lg:block">{item.category}</p>
                 )}
@@ -283,7 +283,7 @@ export default function RoleDashboard({ currentUser, onProductChanged }) {
                   type="button"
                   onClick={() => setActiveSection(item.id)}
                   aria-current={activeSection === item.id ? "page" : undefined}
-                  className={`flex min-h-[54px] w-full min-w-0 items-center gap-2 rounded-xl border px-2.5 py-3 text-left text-[11px] font-bold leading-tight transition sm:px-3 sm:text-sm lg:min-h-11 lg:border-transparent lg:py-2.5 ${activeSection === item.id ? "border-emerald-300/40 bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-950/30" : "border-white/5 bg-slate-900/80 text-slate-300 hover:border-emerald-400/30 hover:bg-slate-800 hover:text-white lg:bg-transparent"}`}
+                  className={`flex min-h-11 w-full items-center gap-2 whitespace-nowrap rounded-xl px-3 py-3 text-left text-xs font-semibold transition sm:text-sm lg:gap-3 ${activeSection === item.id ? "bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-950/20" : "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white lg:bg-transparent"}`}
                 >
                   <span className={`w-5 text-center text-xs font-black ${activeSection === item.id ? "text-slate-950" : "text-emerald-400"}`}>{String(index + 1).padStart(2, "0")}</span>
                   {item.label}
@@ -293,7 +293,7 @@ export default function RoleDashboard({ currentUser, onProductChanged }) {
           </nav>
         </aside>
         <div className="min-w-0">
-        <div className="flex flex-col items-stretch justify-between gap-4 rounded-[1.5rem] border border-emerald-400/20 bg-slate-900/95 p-4 shadow-2xl shadow-black/20 backdrop-blur sm:flex-row sm:items-center sm:p-6">
+        <div className="flex flex-col items-stretch justify-between gap-4 rounded-2xl border border-white/80 bg-white/90 p-4 shadow-[0_12px_36px_rgba(15,23,42,0.07)] backdrop-blur sm:flex-row sm:items-center sm:p-6">
           <div>
             <p className="text-xs font-black uppercase tracking-[0.2em] text-emerald-700">Bike Shop · Operations</p>
             <h1 className="mt-1 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">{title}</h1>

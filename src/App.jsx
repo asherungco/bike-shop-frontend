@@ -2316,7 +2316,7 @@ function CartPage({ cart, cartLoading, cartError, cartLocked, updateQuantity, re
   );
 
   return (
-    <main className="mx-auto min-h-[70vh] max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+    <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-16 lg:px-8">
       <h1 className="text-4xl font-black">Your Shopping Cart</h1>
       <p className="mt-2 text-slate-500">
         Your cart is saved to your customer account.
