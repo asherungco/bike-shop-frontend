@@ -40,6 +40,7 @@ export default function RoleDashboard({ currentUser }) {
   const [busy, setBusy] = useState("");
   const [costs, setCosts] = useState({});
   const [staffForm, setStaffForm] = useState({ full_name: "", email: "", password: "", role: "employee" });
+  const [activeSection, setActiveSection] = useState("overview");
 
   async function loadDashboard() {
     setLoading(true);
@@ -176,20 +177,39 @@ export default function RoleDashboard({ currentUser }) {
           <button onClick={loadDashboard} className="rounded-lg bg-green-700 px-5 py-3 font-bold text-white hover:bg-green-800">Refresh Dashboard</button>
         </div>
 
+        {(role === "admin" || role === "employee") && (
+          <nav aria-label={`${role} dashboard sections`} className="mt-8 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+            <p className="px-2 pb-2 text-xs font-black uppercase tracking-wider text-slate-500">Dashboard Sections</p>
+            <div className="flex flex-wrap gap-2">
+              {(role === "admin"
+                ? [["overview", "Overview"], ["orders", "Customer Orders"], ["bookings", "Repair Bookings"], ["staff", "Staff Management"], ["cancellations", "Cancellation Requests"], ["inventory", "Inventory"]]
+                : [["overview", "Overview"], ["orders", "Customer Orders"], ["bookings", "Repair Booking Desk"]]
+              ).map(([key, label]) => (
+                <button key={key} type="button" onClick={() => setActiveSection(key)} aria-current={activeSection === key ? "page" : undefined}
+                  className={`rounded-lg px-4 py-2.5 text-sm font-bold transition ${activeSection === key ? "bg-green-700 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </nav>
+        )}
+
         {error && <p className="mt-6 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
 
         {role === "admin" && (
           <>
+            {activeSection === "overview" && (
             <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {[
                 ["Staff Accounts", staff.length],
                 ["Inventory Products", inventory.length],
                 ["Pending Cancellations", requests.length],
                 ["Active Orders", orders.filter((o) => ["paid", "processing", "ready"].includes(o.status)).length],
-              ].map(([label, value]) => <div key={label} className="rounded-xl bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-3xl font-black">{value}</p></div>)}
+              ].map(([label, value]) => <div key={label} className="rounded-xl bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-3xl font-black">{value}</p></div>
+            )})}
             </div>
 
-            <Panel title="Customer Orders" description="Administrator overview of customer purchases and fulfillment progress.">
+            {activeSection === "orders" && <Panel title="Customer Orders" description="Administrator overview of customer purchases and fulfillment progress.">
               {orders.length === 0 ? <Empty>No customer orders found.</Empty> : <div className="space-y-3">{orders.map((order) => {
                 const next = order.status === "paid" ? "processing" : order.status === "processing" ? "ready" : order.status === "ready" ? "completed" : null;
                 const label = next === "processing" ? "Start Processing" : next === "ready" ? "Mark Ready" : next === "completed" ? "Complete Order" : "";
@@ -198,9 +218,9 @@ export default function RoleDashboard({ currentUser }) {
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-3"><strong>{money(order.total_centavos)}</strong>{next && <button disabled={busy === order.id} onClick={() => updateOrder(order.id, next)} className="rounded-lg bg-green-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{label}</button>}</div>
                 </article>;
               })}</div>}
-            </Panel>
+            </Panel>}
 
-            <Panel title="Repair Bookings" description="Administrator overview of repair appointments and front-desk actions.">
+            {activeSection === "bookings" && <Panel title="Repair Bookings" description="Administrator overview of repair appointments and front-desk actions.">
               {bookings.length === 0 ? <Empty>No repair bookings found.</Empty> : <div className="space-y-3">{bookings.map((booking) => {
                 const canConfirm = ["held", "pending"].includes(booking.status);
                 const canCancel = ["held", "pending", "confirmed"].includes(booking.status);
@@ -213,9 +233,9 @@ export default function RoleDashboard({ currentUser }) {
                   </div>
                 </article>;
               })}</div>}
-            </Panel>
+            </Panel>}
 
-            <Panel title="Staff Management" description="Create employee and mechanic accounts, and manage existing staff roles.">
+            {activeSection === "staff" && <Panel title="Staff Management" description="Create employee and mechanic accounts, and manage existing staff roles.">
               <form onSubmit={createStaff} className="grid gap-3 rounded-xl bg-slate-50 p-4 md:grid-cols-2">
                 <input required minLength={2} placeholder="Full name" value={staffForm.full_name} onChange={(e) => setStaffForm({ ...staffForm, full_name: e.target.value })} className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm" />
                 <input required type="email" placeholder="Email address" value={staffForm.email} onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })} className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm" />
@@ -239,29 +259,31 @@ export default function RoleDashboard({ currentUser }) {
                   </table>
                 </div>
               )}
-            </Panel>
+            </Panel>}
 
-            <Panel title="Cancellation Requests" description="Only administrators can approve or reject customer cancellation requests.">
+            {activeSection === "cancellations" && <Panel title="Cancellation Requests" description="Only administrators can approve or reject customer cancellation requests.">
               {requests.length === 0 ? <Empty>No pending cancellation requests.</Empty> : <div className="space-y-4">{requests.map((request) => <article key={request.id} className="rounded-xl border border-slate-200 p-4">
                 <div className="flex flex-wrap justify-between gap-2"><div><p className="font-bold">Order #{String(request.order_id).slice(0, 8).toUpperCase()}</p><p className="text-sm text-slate-500">{request.users?.full_name || "Customer"} · {request.users?.email || ""}</p></div><Status>pending</Status></div>
                 <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm">{request.reason}</p>
                 <p className="mt-2 text-sm text-slate-500">Total: {money(request.orders?.total_centavos)}</p>
                 <div className="mt-4 flex flex-wrap gap-2"><button disabled={busy === request.id} onClick={() => reviewCancellation(request.id, "approve")} className="rounded-lg bg-green-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">Approve & Cancel</button><button disabled={busy === request.id} onClick={() => reviewCancellation(request.id, "reject")} className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-bold text-red-700 disabled:opacity-50">Reject</button></div>
               </article>)}</div>}
-            </Panel>
+            </Panel>}
 
-            <Panel title="Inventory Management" description="Review stock levels. Only administrators can adjust stock.">
+            {activeSection === "inventory" && <Panel title="Inventory Management" description="Review stock levels. Only administrators can adjust stock.">
               {inventory.length === 0 ? <Empty>No inventory products found.</Empty> : <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b text-slate-500"><th className="p-3">Product</th><th className="p-3">SKU</th><th className="p-3">Stock</th><th className="p-3">Availability</th></tr></thead><tbody>{inventory.map((product) => <tr key={product.id} className="border-b last:border-0"><td className="p-3 font-semibold">{product.name}</td><td className="p-3">{product.sku || "—"}</td><td className="p-3">{product.stock_qty}</td><td className="p-3">{product.stock_qty === 0 ? "Out of stock" : product.stock_qty <= 5 ? "Low stock" : "Available"}</td></tr>)}</tbody></table></div>}
-            </Panel>
+            </Panel>}
           </>
         )}
 
         {role === "employee" && (
           <>
+            {activeSection === "overview" && (
             <div className="mt-8 grid gap-4 sm:grid-cols-3">
-              {[["Orders", orders.length], ["Repair Bookings", bookings.length], ["Repairs Ready for Payment", bookings.filter((b) => b.status === "ready_for_pickup").length]].map(([label, value]) => <div key={label} className="rounded-xl bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-3xl font-black">{value}</p></div>)}
+              {[["Orders", orders.length], ["Repair Bookings", bookings.length], ["Repairs Ready for Payment", bookings.filter((b) => b.status === "ready_for_pickup").length]].map(([label, value]) => <div key={label} className="rounded-xl bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-3xl font-black">{value}</p></div>
+            )})}
             </div>
-            <Panel title="Customer Orders" description="Process paid online orders and update fulfillment status.">
+            {activeSection === "orders" && <Panel title="Customer Orders" description="Process paid online orders and update fulfillment status.">
               {orders.length === 0 ? <Empty>No customer orders found.</Empty> : <div className="space-y-4">{orders.map((order) => {
                 const next = order.status === "paid" ? "processing" : order.status === "processing" ? "ready" : order.status === "ready" ? "completed" : null;
                 const label = next === "processing" ? "Start Processing" : next === "ready" ? "Mark Ready" : next === "completed" ? "Complete Order" : "";
@@ -271,8 +293,8 @@ export default function RoleDashboard({ currentUser }) {
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-3"><strong>{money(order.total_centavos)}</strong>{next && <button disabled={busy === order.id} onClick={() => updateOrder(order.id, next)} className="rounded-lg bg-green-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{label}</button>}</div>
                 </article>;
               })}</div>}
-            </Panel>
-            <Panel title="Repair Booking Desk" description="Confirm appointments, cancel bookings when necessary, and record payment after the mechanic marks a repair ready.">
+            </Panel>}
+            {activeSection === "bookings" && <Panel title="Repair Booking Desk" description="Confirm appointments, cancel bookings when necessary, and record payment after the mechanic marks a repair ready.">
               {bookings.length === 0 ? <Empty>No repair bookings found.</Empty> : <div className="space-y-4">{bookings.map((booking) => {
                 const canConfirm = ["held", "pending"].includes(booking.status);
                 const canCancel = ["held", "pending", "confirmed"].includes(booking.status);
@@ -288,7 +310,7 @@ export default function RoleDashboard({ currentUser }) {
                   </div>
                 </article>;
               })}</div>}
-            </Panel>
+            </Panel>}
           </>
         )}
 
