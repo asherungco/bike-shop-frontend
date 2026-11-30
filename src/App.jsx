@@ -552,7 +552,6 @@ function MyOrdersPage() {
   return (
     <main className="mx-auto min-h-[70vh] max-w-5xl px-6 py-12">
       <h1 className="text-3xl font-black">My Orders</h1>
-      <p className="mt-2 text-slate-500">Track your purchases and request cancellation for eligible orders.</p>
 
       {error && <p className="mt-5 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
 
@@ -614,7 +613,6 @@ function MyOrdersPage() {
                     >
                       {submitting === order.id ? "Sending..." : "Request Cancellation"}
                     </button>
-                    <p className="mt-2 text-xs text-slate-500">Your order will not be cancelled immediately. An admin must review your request.</p>
                   </div>
                 )}
               </article>
@@ -798,13 +796,6 @@ function StaffDashboard({ currentUser }) {
               Staff Dashboard
             </h1>
 
-            <p className="mt-2 text-slate-600">
-              Welcome, {currentUser.full_name || currentUser.email}
-            </p>
-
-            <p className="font-bold capitalize text-green-700">
-              {currentUser.role}
-            </p>
           </div>
 
           <button
@@ -870,9 +861,6 @@ function StaffDashboard({ currentUser }) {
                   <h2 className="text-2xl font-bold text-slate-900">
                     Customer Orders
                   </h2>
-                  <p className="mt-1 text-sm text-slate-500">
-                    View customer purchases and process paid orders.
-                  </p>
                 </div>
 
                 <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-bold">
@@ -1008,7 +996,6 @@ function StaffDashboard({ currentUser }) {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="text-2xl font-bold text-slate-900">Cancellation Requests</h2>
-                    <p className="mt-1 text-sm text-slate-500">Review customer requests. Only admins can approve cancellations.</p>
                   </div>
                   <span className="rounded-full bg-amber-50 px-4 py-2 text-sm font-bold text-amber-800">{cancellationRequests.length} pending</span>
                 </div>
@@ -1047,9 +1034,6 @@ function StaffDashboard({ currentUser }) {
                   <h2 className="text-2xl font-bold text-slate-900">
                     Repair Bookings
                   </h2>
-                  <p className="mt-1 text-sm text-slate-500">
-                    Review customer repair appointments and manage bookings.
-                  </p>
                 </div>
 
                 <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-bold">
