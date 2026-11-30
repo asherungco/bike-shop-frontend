@@ -465,6 +465,15 @@ function App() {
               }
             />
 
+            <Route
+              path="/my-orders"
+              element={
+                currentUser?.role === "customer"
+                  ? <MyOrdersPage />
+                  : <Navigate to="/login" replace />
+              }
+            />
+
             <Route path="/services" element={<ServicesPage />} />
 
             <Route
@@ -487,10 +496,140 @@ function App() {
 
 
 
+function MyOrdersPage() {
+  const [orders, setOrders] = useState([]);
+  const [reasons, setReasons] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState("");
+
+  async function loadOrders() {
+    try {
+      setLoading(true);
+      setError("");
+      const response = await apiRequest("/orders?limit=100");
+      setOrders(response.data || []);
+    } catch (err) {
+      setError(err.message || "Unable to load your orders.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadOrders();
+  }, []);
+
+  async function submitCancellationRequest(orderId) {
+    const reason = (reasons[orderId] || "").trim();
+    if (reason.length < 5) {
+      setError("Please enter a cancellation reason of at least 5 characters.");
+      return;
+    }
+
+    try {
+      setSubmitting(orderId);
+      setError("");
+      await apiRequest(`/orders/${orderId}/cancellation-request`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      });
+      setReasons((current) => ({ ...current, [orderId]: "" }));
+      window.alert("Your cancellation request was sent to the shop admin.");
+      await loadOrders();
+    } catch (err) {
+      setError(err.message || "Unable to submit the cancellation request.");
+    } finally {
+      setSubmitting("");
+    }
+  }
+
+  if (loading) {
+    return <main className="mx-auto max-w-5xl px-6 py-20 text-center">Loading your orders...</main>;
+  }
+
+  return (
+    <main className="mx-auto min-h-[70vh] max-w-5xl px-6 py-12">
+      <h1 className="text-3xl font-black">My Orders</h1>
+      <p className="mt-2 text-slate-500">Track your purchases and request cancellation for eligible orders.</p>
+
+      {error && <p className="mt-5 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
+
+      {orders.length === 0 ? (
+        <p className="mt-10 rounded-xl border border-slate-200 p-8 text-center text-slate-500">You have no orders yet.</p>
+      ) : (
+        <div className="mt-8 space-y-5">
+          {orders.map((order) => {
+            const request = order.order_cancellation_requests?.[0];
+            const canRequest = order.sales_channel === "online" && ["paid", "processing"].includes(order.status) && !request;
+            const paymentStatus = order.payments?.[0]?.status || "not available";
+
+            return (
+              <article key={order.id} className="rounded-2xl border border-slate-200 p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-bold">Order #{String(order.id).slice(0, 8).toUpperCase()}</h2>
+                    <p className="mt-1 text-sm text-slate-500">{new Date(order.created_at).toLocaleString()}</p>
+                  </div>
+                  <span className="rounded-full bg-slate-100 px-3 py-1.5 text-sm font-bold capitalize">{order.status.replaceAll("_", " ")}</span>
+                </div>
+
+                <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                  <p>Payment: <strong className="capitalize">{paymentStatus.replaceAll("_", " ")}</strong></p>
+                  <p>Total: <strong>{formatPrice(order.total_centavos)}</strong></p>
+                </div>
+
+                <div className="mt-4 space-y-2 border-t pt-4">
+                  {(order.order_items || []).map((item) => (
+                    <div key={item.id} className="flex justify-between gap-3 text-sm">
+                      <span>{item.product_name} × {item.quantity}</span>
+                      <span>{formatPrice(Number(item.unit_price_centavos) * Number(item.quantity))}</span>
+                    </div>
+                  ))}
+                </div>
+
+                {request && (
+                  <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+                    Cancellation request: <strong className="capitalize">{request.status}</strong>
+                  </p>
+                )}
+
+                {canRequest && (
+                  <div className="mt-5 border-t pt-4">
+                    <label className="block text-sm font-bold text-slate-700" htmlFor={`cancel-reason-${order.id}`}>Reason for cancellation</label>
+                    <textarea
+                      id={`cancel-reason-${order.id}`}
+                      value={reasons[order.id] || ""}
+                      onChange={(event) => setReasons((current) => ({ ...current, [order.id]: event.target.value }))}
+                      maxLength={500}
+                      rows={2}
+                      placeholder="Tell us why you want to cancel this order."
+                      className="mt-2 w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-green-600"
+                    />
+                    <button
+                      onClick={() => submitCancellationRequest(order.id)}
+                      disabled={submitting === order.id}
+                      className="mt-3 rounded-lg bg-slate-900 px-5 py-3 text-sm font-bold text-white disabled:opacity-50"
+                    >
+                      {submitting === order.id ? "Sending..." : "Request Cancellation"}
+                    </button>
+                    <p className="mt-2 text-xs text-slate-500">Your order will not be cancelled immediately. An admin must review your request.</p>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </main>
+  );
+}
+
 function StaffDashboard({ currentUser }) {
   const [orders, setOrders] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [inventory, setInventory] = useState([]);
+  const [cancellationRequests, setCancellationRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [updating, setUpdating] = useState("");
@@ -519,6 +658,13 @@ function StaffDashboard({ currentUser }) {
       setOrders(orderResponse.data || []);
       setBookings(bookingResponse.data || []);
       setInventory(inventoryResponse.data || []);
+
+      if (currentUser.role === "admin") {
+        const requestResponse = await apiRequest("/operations/cancellation-requests");
+        setCancellationRequests(requestResponse.data || []);
+      } else {
+        setCancellationRequests([]);
+      }
     } catch (err) {
       setError(err.message || "Unable to load dashboard data.");
     } finally {
@@ -535,7 +681,6 @@ function StaffDashboard({ currentUser }) {
       processing: "start processing this order",
       ready: "mark this order as ready",
       completed: "complete this order",
-      cancelled: "cancel this order",
     };
 
     if (!window.confirm(`Are you sure you want to ${labels[status]}?`)) {
@@ -554,6 +699,28 @@ function StaffDashboard({ currentUser }) {
       await loadDashboard();
     } catch (err) {
       window.alert(err.message || "Unable to update order.");
+      await loadDashboard();
+    } finally {
+      setUpdating("");
+    }
+  }
+
+  async function reviewCancellationRequest(requestId, action) {
+    const label = action === "approve" ? "approve this cancellation and cancel the order" : "reject this cancellation request";
+    if (!window.confirm(`Are you sure you want to ${label}?`)) return;
+
+    try {
+      setUpdating(requestId);
+      await apiRequest(`/operations/cancellation-requests/${requestId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ action }),
+      });
+      window.alert(action === "approve"
+        ? "Cancellation approved. Any required Maya refund is now pending manual processing."
+        : "Cancellation request rejected.");
+      await loadDashboard();
+    } catch (err) {
+      window.alert(err.message || "Unable to review cancellation request.");
       await loadDashboard();
     } finally {
       setUpdating("");
@@ -591,7 +758,6 @@ function StaffDashboard({ currentUser }) {
       case "paid":
         return [
           { status: "processing", label: "Start Processing", color: "bg-blue-700" },
-          { status: "cancelled", label: "Cancel Order", color: "bg-red-600" },
         ];
 
       case "processing":
@@ -835,6 +1001,43 @@ function StaffDashboard({ currentUser }) {
                 </div>
               )}
             </section>
+
+            {currentUser.role === "admin" && (
+              <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-2xl font-bold text-slate-900">Cancellation Requests</h2>
+                    <p className="mt-1 text-sm text-slate-500">Review customer requests. Only admins can approve cancellations.</p>
+                  </div>
+                  <span className="rounded-full bg-amber-50 px-4 py-2 text-sm font-bold text-amber-800">{cancellationRequests.length} pending</span>
+                </div>
+
+                {cancellationRequests.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-slate-500">No pending cancellation requests.</p>
+                ) : (
+                  <div className="mt-5 space-y-4">
+                    {cancellationRequests.map((request) => (
+                      <article key={request.id} className="rounded-xl border border-slate-200 p-5">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <p className="font-bold">Order #{String(request.order_id).slice(0, 8).toUpperCase()}</p>
+                            <p className="mt-1 text-sm text-slate-600">{request.users?.full_name || "Customer"} · {request.users?.email || "No email"}</p>
+                            <p className="mt-1 text-xs text-slate-500">Requested: {formatDate(request.requested_at)}</p>
+                          </div>
+                          <span className="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">Pending review</span>
+                        </div>
+                        <p className="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{request.reason}</p>
+                        <p className="mt-3 text-sm font-semibold">Order status: <span className="capitalize">{request.orders?.status || "Unknown"}</span> · Total: {formatMoney(request.orders?.total_centavos)}</p>
+                        <div className="mt-4 flex flex-wrap gap-3">
+                          <button onClick={() => reviewCancellationRequest(request.id, "approve")} disabled={updating === request.id} className="rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">Approve & Cancel Order</button>
+                          <button onClick={() => reviewCancellationRequest(request.id, "reject")} disabled={updating === request.id} className="rounded-lg border border-red-200 bg-red-50 px-5 py-3 text-sm font-bold text-red-700 disabled:opacity-50">Reject Request</button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
 
             {/* REPAIR BOOKINGS */}
             <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
@@ -1352,6 +1555,7 @@ const navLinks = [
   { name: "Home", path: "/" },
   { name: "Shop", path: "/shop" },
   { name: "Services", path: "/services" },
+  ...(currentUser?.role === "customer" ? [{ name: "My Orders", path: "/my-orders" }] : []),
   ...(currentUser &&
   ["admin", "employee", "mechanic"].includes(currentUser.role)
     ? [{ name: "Dashboard", path: "/dashboard" }]
