@@ -561,7 +561,7 @@ function MyOrdersPage() {
         <div className="mt-8 space-y-5">
           {orders.map((order) => {
             const request = order.order_cancellation_requests?.[0];
-            const canRequest = order.sales_channel === "online" && ["paid", "processing"].includes(order.status) && !request;
+            const canRequest = order.sales_channel === "online" && ["paid", "processing", "ready"].includes(order.status) && !request;
             const paymentStatus = order.payments?.[0]?.status || "not available";
 
             return (
