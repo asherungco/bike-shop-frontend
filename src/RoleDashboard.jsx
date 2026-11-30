@@ -122,7 +122,7 @@ export default function RoleDashboard({ currentUser }) {
     const body = { status };
     if (status === "ready_for_pickup") {
       const parsed = Number(finalCostPesos);
-      if (!Number.isFinite(parsed) || parsed < 0) {
+      if (String(finalCostPesos ?? "").trim() === "" || !Number.isFinite(parsed) || parsed < 0) {
         window.alert("Enter a valid repair cost before marking the repair ready.");
         return;
       }
@@ -303,7 +303,7 @@ export default function RoleDashboard({ currentUser }) {
                 <div className="mt-4 grid gap-3 rounded-lg bg-slate-50 p-4 sm:grid-cols-2"><div><p className="text-xs font-bold uppercase text-slate-500">Appointment</p><p className="mt-1 text-sm font-semibold">{dateTime(booking.service_slots?.starts_at)}</p></div><div><p className="text-xs font-bold uppercase text-slate-500">Bike</p><p className="mt-1 text-sm font-semibold">{booking.bikes?.nickname || booking.bike_description || "Customer bike"}</p></div></div>
                 <p className="mt-4 text-sm leading-6 text-slate-700"><strong>Reported problem:</strong> {booking.problem_description || "No problem description provided."}</p>
                 {booking.status === "confirmed" && <button disabled={busy === booking.id} onClick={() => updateBooking(booking.id, "in_repair")} className="mt-4 rounded-lg bg-blue-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">Start Repair</button>}
-                {booking.status === "in_repair" && <div className="mt-4 flex flex-wrap items-end gap-3"><label className="min-w-48 flex-1 text-sm font-semibold">Final repair cost (₱)<input type="number" min="0" step="0.01" value={costs[booking.id] ?? (Number(booking.final_cost_centavos || 0) / 100)} onChange={(e) => setCosts((current) => ({ ...current, [booking.id]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-3" /></label><button disabled={busy === booking.id} onClick={() => updateBooking(booking.id, "ready_for_pickup", costs[booking.id] ?? (Number(booking.final_cost_centavos || 0) / 100))} className="rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">Mark Ready & Set Cost</button></div>}
+                {booking.status === "in_repair" && <div className="mt-4 flex flex-wrap items-end gap-3"><label className="min-w-48 flex-1 text-sm font-semibold">Final repair cost (₱)<input type="number" min="0" step="0.01" value={costs[booking.id] ?? (booking.final_cost_centavos == null ? "" : Number(booking.final_cost_centavos) / 100)} onChange={(e) => setCosts((current) => ({ ...current, [booking.id]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-3" /></label><button disabled={busy === booking.id} onClick={() => updateBooking(booking.id, "ready_for_pickup", costs[booking.id] ?? (booking.final_cost_centavos == null ? "" : Number(booking.final_cost_centavos) / 100))} className="rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">Mark Ready & Set Cost</button></div>}
                 {booking.status === "ready_for_pickup" && <p className="mt-4 rounded-lg bg-green-50 p-3 text-sm font-semibold text-green-800">Ready for pickup · Final cost: {money(booking.final_cost_centavos)} · Waiting for front-desk payment.</p>}
               </article>)}</div>}
             </Panel>
