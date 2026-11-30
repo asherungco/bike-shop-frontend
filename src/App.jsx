@@ -38,12 +38,12 @@ function fileToBase64(file) {
   });
 }
 
-const categoryIcons = {
-  Bikes: "🚵",
-  "Wheels & Tires": "🛞",
-  Brakes: "⚙️",
-  Drivetrain: "⛓️",
-  Accessories: "🪖",
+const categoryImages = {
+  Bikes: "https://images.unsplash.com/photo-1485965120184-e220f721d03e?auto=format&fit=crop&w=900&q=85",
+  "Wheels & Tires": "https://images.unsplash.com/photo-1511994298241-608e28f14fde?auto=format&fit=crop&w=900&q=85",
+  Brakes: "https://images.unsplash.com/photo-1507035895480-2b3156c31fc8?auto=format&fit=crop&w=900&q=85",
+  Drivetrain: "https://images.unsplash.com/photo-1571068316344-75bc76f77890?auto=format&fit=crop&w=900&q=85",
+  Accessories: "https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=900&q=85",
 };
 
 function formatPrice(priceCentavos) {
@@ -1928,20 +1928,18 @@ function HomePage({ categories, products }) {
             </div>
           </div>
 
-          <div className="flex min-h-72 items-center justify-center rounded-3xl border border-white/10 bg-gradient-to-br from-green-900 to-slate-900 p-8">
-            <div className="text-center">
-              <div className="text-[150px] leading-none md:text-[200px]">
-                🚵
-              </div>
-              <p className="mt-5 text-sm font-bold tracking-[4px] text-green-400">
-                RIDE BEYOND LIMITS
-              </p>
+          <div className="relative min-h-[320px] overflow-hidden rounded-3xl border border-emerald-400/20 bg-slate-900 shadow-2xl shadow-emerald-950/30 md:min-h-[480px]">
+            <img src="https://images.unsplash.com/photo-1485965120184-e220f721d03e?auto=format&fit=crop&w=1400&q=90" alt="Premium bicycle ready for the next ride" className="absolute inset-0 h-full w-full object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/15 to-transparent" />
+            <div className="absolute bottom-0 left-0 p-7 md:p-9">
+              <span className="rounded-full border border-emerald-300/40 bg-emerald-400/15 px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.2em] text-emerald-300">Ride beyond limits</span>
+              <p className="mt-3 text-2xl font-black text-white md:text-3xl">Built for the ride ahead.</p>
             </div>
           </div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-7xl px-6 py-20 lg:px-8">
+      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="mb-10 flex items-end justify-between">
           <div>
             <p className="text-sm font-bold uppercase tracking-widest text-green-700">
@@ -1964,24 +1962,20 @@ function HomePage({ categories, products }) {
             <Link
               key={category.id}
               to={`/shop?category=${encodeURIComponent(category.name)}`}
-              className="group rounded-2xl border border-slate-200 p-6 transition hover:-translate-y-1 hover:border-green-600 hover:shadow-lg"
+              className="group relative min-h-52 overflow-hidden rounded-2xl border border-slate-700/70 bg-slate-900 shadow-lg transition duration-300 hover:-translate-y-1 hover:border-green-400/70 hover:shadow-2xl"
             >
-              <span className="text-5xl">
-                {categoryIcons[category.name] || "🚲"}
-              </span>
-              <div className="mt-5 flex items-center justify-between">
-                <span className="font-bold">{category.name}</span>
-                <ChevronRight
-                  size={18}
-                  className="text-slate-400 group-hover:text-green-700"
-                />
+              <img src={categoryImages[category.name] || categoryImages.Bikes} alt={category.name} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-110" />
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent" />
+              <div className="absolute inset-x-0 bottom-0 flex items-center justify-between p-5">
+                <span className="font-extrabold text-white">{category.name}</span>
+                <ChevronRight size={20} className="text-emerald-300 transition group-hover:translate-x-1" />
               </div>
             </Link>
           ))}
         </div>
       </section>
 
-      <section className="bg-slate-50 py-20">
+      <section className="border-y border-slate-800 bg-slate-900/70 py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
           <div className="flex items-end justify-between">
             <div>
@@ -2112,7 +2106,7 @@ function ShopPage({ products, categories, addToCart, currentUser }) {
 
 function CategoriesPage({ categories }) {
   return (
-    <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-16 lg:px-8">
+    <main className="mx-auto min-h-[70vh] max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
       <p className="text-sm font-bold uppercase tracking-widest text-green-700">
         Find what you need
       </p>
@@ -2126,18 +2120,17 @@ function CategoriesPage({ categories }) {
           <Link
             key={category.id}
             to={`/shop?category=${encodeURIComponent(category.name)}`}
-            className="group rounded-2xl border border-slate-200 p-8 transition hover:-translate-y-1 hover:border-green-600 hover:shadow-lg"
+            className="group relative min-h-64 overflow-hidden rounded-2xl border border-slate-700/70 bg-slate-900 shadow-lg transition duration-300 hover:-translate-y-1 hover:border-green-400/70 hover:shadow-2xl"
           >
-            <span className="text-6xl">
-              {categoryIcons[category.name] || "🚲"}
-            </span>
-            <div className="mt-6 flex items-center justify-between">
-              <h2 className="text-xl font-bold">{category.name}</h2>
-              <ChevronRight className="text-slate-400 group-hover:text-green-700" />
+            <img src={categoryImages[category.name] || categoryImages.Bikes} alt={category.name} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-110" />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent" />
+            <div className="absolute inset-x-0 bottom-0 p-6">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xl font-black text-white">{category.name}</h2>
+                <ChevronRight className="text-emerald-300 transition group-hover:translate-x-1" />
+              </div>
+              <p className="mt-2 text-sm text-slate-200">Explore {category.name.toLowerCase()} products.</p>
             </div>
-            <p className="mt-2 text-sm text-slate-500">
-              Explore {category.name.toLowerCase()} products.
-            </p>
           </Link>
         ))}
       </div>
