@@ -189,6 +189,32 @@ export default function RoleDashboard({ currentUser }) {
               ].map(([label, value]) => <div key={label} className="rounded-xl bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-3xl font-black">{value}</p></div>)}
             </div>
 
+            <Panel title="Customer Orders" description="Administrator overview of customer purchases and fulfillment progress.">
+              {orders.length === 0 ? <Empty>No customer orders found.</Empty> : <div className="space-y-3">{orders.map((order) => {
+                const next = order.status === "paid" ? "processing" : order.status === "processing" ? "ready" : order.status === "ready" ? "completed" : null;
+                const label = next === "processing" ? "Start Processing" : next === "ready" ? "Mark Ready" : next === "completed" ? "Complete Order" : "";
+                return <article key={order.id} className="rounded-xl border border-slate-200 p-4">
+                  <div className="flex flex-wrap justify-between gap-2"><div><p className="font-bold">Order #{String(order.id).slice(0, 8).toUpperCase()}</p><p className="text-sm text-slate-500">{order.users?.full_name || "Customer"} · {dateTime(order.created_at)}</p></div><Status>{order.status}</Status></div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-3"><strong>{money(order.total_centavos)}</strong>{next && <button disabled={busy === order.id} onClick={() => updateOrder(order.id, next)} className="rounded-lg bg-green-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{label}</button>}</div>
+                </article>;
+              })}</div>}
+            </Panel>
+
+            <Panel title="Repair Bookings" description="Administrator overview of repair appointments and front-desk actions.">
+              {bookings.length === 0 ? <Empty>No repair bookings found.</Empty> : <div className="space-y-3">{bookings.map((booking) => {
+                const canConfirm = ["held", "pending"].includes(booking.status);
+                const canCancel = ["held", "pending", "confirmed"].includes(booking.status);
+                return <article key={booking.id} className="rounded-xl border border-slate-200 p-4">
+                  <div className="flex flex-wrap justify-between gap-2"><div><p className="font-bold">{booking.service_slots?.service_types?.name || "Repair Service"}</p><p className="text-sm text-slate-500">{booking.users?.full_name || "Customer"} · {dateTime(booking.service_slots?.starts_at)}</p></div><Status>{booking.status}</Status></div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {canConfirm && <button disabled={busy === booking.id} onClick={() => updateBooking(booking.id, "confirmed")} className="rounded-lg bg-green-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">Confirm Booking</button>}
+                    {canCancel && <button disabled={busy === booking.id} onClick={() => cancelBooking(booking.id)} className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-bold text-red-700 disabled:opacity-50">Cancel Booking</button>}
+                    {booking.status === "ready_for_pickup" && booking.payment_status !== "paid" && <button disabled={busy === booking.id} onClick={() => recordRepairPayment(booking.id)} className="rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">Record Payment Received</button>}
+                  </div>
+                </article>;
+              })}</div>}
+            </Panel>
+
             <Panel title="Staff Management" description="Create employee and mechanic accounts, and manage existing staff roles.">
               <form onSubmit={createStaff} className="grid gap-3 rounded-xl bg-slate-50 p-4 md:grid-cols-2">
                 <input required minLength={2} placeholder="Full name" value={staffForm.full_name} onChange={(e) => setStaffForm({ ...staffForm, full_name: e.target.value })} className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm" />
