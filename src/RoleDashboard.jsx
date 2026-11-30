@@ -223,7 +223,7 @@ export default function RoleDashboard({ currentUser }) {
             <div><p className="text-xs font-extrabold uppercase tracking-[0.24em] text-emerald-300">Bike Shop · Staff Portal</p><h1 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">{title}</h1><p className="mt-2 text-sm text-slate-300">Welcome back, {currentUser.full_name || currentUser.email}</p></div>
             <button onClick={loadDashboard} className="rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-sm font-bold text-white transition hover:bg-white/20">↻ Refresh data</button>
           </div>
-          <div className="mt-6 flex flex-wrap gap-2 text-xs font-semibold text-slate-300"><span className="rounded-full bg-white/10 px-3 py-1.5 capitalize">{role} access</span><span className="rounded-full bg-white/10 px-3 py-1.5">Updated when you refresh</span></div>
+          <div className="mt-6 flex flex-wrap gap-2 text-xs font-semibold text-slate-300"><span className="rounded-full bg-white/10 px-3 py-1.5 capitalize">{role} access</span></div>
         </header>
 
         {error && <div className="mt-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-medium text-rose-700">{error}</div>}
@@ -263,7 +263,6 @@ export default function RoleDashboard({ currentUser }) {
             {!inventory.length ? <Empty title="No inventory products found" description="Products will appear here when they are available in the catalog." /> : <div className="overflow-x-auto rounded-xl border border-slate-200"><table className="w-full min-w-[560px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="p-4">Product</th><th className="p-4">SKU</th><th className="p-4">Stock</th><th className="p-4">Stock status</th></tr></thead><tbody>{inventory.map((product) => <tr key={product.id} className="border-t border-slate-100"><td className="p-4 font-bold text-slate-800">{product.name}</td><td className="p-4 text-slate-500">{product.sku || "—"}</td><td className="p-4 font-bold">{product.stock_qty}</td><td className="p-4"><Status>{product.stock_qty === 0 ? "out of stock" : product.stock_qty <= 5 ? "low stock" : "available"}</Status></td></tr>)}</tbody></table></div>}
           </Section>}
         </div>
-        <p className="mt-8 text-center text-xs text-slate-400">Bike Shop Staff Portal · Use the section tabs above to navigate your workspace.</p>
       </div>
     </main>
   );
