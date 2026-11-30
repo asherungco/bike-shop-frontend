@@ -28,7 +28,7 @@ function Status({ children }) {
   return <span className="inline-flex rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold capitalize text-slate-700">{String(children || "unknown").replaceAll("_", " ")}</span>;
 }
 
-export default function RoleDashboard({ currentUser }) {
+export default function RoleDashboard({ currentUser, onProductChanged }) {
   const role = currentUser.role;
   const [orders, setOrders] = useState([]);
   const [bookings, setBookings] = useState([]);
@@ -40,6 +40,12 @@ export default function RoleDashboard({ currentUser }) {
   const [busy, setBusy] = useState("");
   const [costs, setCosts] = useState({});
   const [staffForm, setStaffForm] = useState({ full_name: "", email: "", password: "", role: "employee" });
+  const [categories, setCategories] = useState([]);
+  const [newProduct, setNewProduct] = useState({ sku: "", name: "", category_id: "", kind: "bike", price: "", stock_qty: "0", description: "", image_url: "" });
+  const [productImageFile, setProductImageFile] = useState(null);
+  const [stockProductId, setStockProductId] = useState("");
+  const [stockNewQty, setStockNewQty] = useState("");
+  const [adminSaving, setAdminSaving] = useState(false);
   const [activeSection, setActiveSection] = useState("overview");
 
   async function loadDashboard() {
@@ -57,6 +63,7 @@ export default function RoleDashboard({ currentUser }) {
       if (role === "admin") {
         calls.push(apiRequest("/operations/cancellation-requests"));
         calls.push(apiRequest("/auth/staff"));
+        calls.push(apiRequest("/categories"));
       }
       const results = await Promise.all(calls);
       let index = 0;
@@ -68,9 +75,11 @@ export default function RoleDashboard({ currentUser }) {
         setOrders([]);
       }
       setInventory(results[index++].data || []);
+      setStockProductId((current) => current || results[index - 1].data?.[0]?.id || "");
       if (role === "admin") {
         setRequests(results[index++].data || []);
         setStaff(results[index++].data || []);
+        setCategories(results[index++].data || []);
       }
     } catch (err) {
       setError(err.message || "Unable to load dashboard information.");
@@ -110,6 +119,71 @@ export default function RoleDashboard({ currentUser }) {
       method: "PATCH",
       body: JSON.stringify({ role: roleValue }),
     }), "Staff role updated.");
+  }
+
+
+  async function createProduct(event) {
+    event.preventDefault();
+    const price = Number(newProduct.price);
+    const stock = Number(newProduct.stock_qty);
+    if (!newProduct.sku.trim() || !newProduct.name.trim() || !Number.isFinite(price) || price < 0 || !Number.isInteger(stock) || stock < 0) {
+      window.alert("Enter a SKU, product name, valid price, and whole-number stock quantity.");
+      return;
+    }
+    try {
+      setAdminSaving(true);
+      let imageUrl = newProduct.image_url.trim() || null;
+      if (productImageFile) {
+        const imageUpload = await apiRequest("/products/images", {
+          method: "POST",
+          body: JSON.stringify({ image_data: await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+            reader.onerror = () => reject(new Error("Could not read the selected image."));
+            reader.readAsDataURL(productImageFile);
+          }), content_type: productImageFile.type, file_name: productImageFile.name })
+        });
+        imageUrl = imageUpload.data?.public_url || null;
+        if (!imageUrl) throw new Error("No public image URL was returned.");
+      }
+      await apiRequest("/products", { method: "POST", body: JSON.stringify({
+        sku: newProduct.sku.trim(), name: newProduct.name.trim(),
+        category_id: newProduct.category_id ? Number(newProduct.category_id) : null,
+        kind: newProduct.kind, price_centavos: Math.round(price * 100), stock_qty: stock,
+        description: newProduct.description.trim(), requires_assembly: false, is_active: true, image_url: imageUrl
+      }) });
+      setNewProduct({ sku: "", name: "", category_id: "", kind: "bike", price: "", stock_qty: "0", description: "", image_url: "" });
+      setProductImageFile(null);
+      window.alert("Product created and published to the shop.");
+      onProductChanged?.();
+      await loadDashboard();
+    } catch (err) {
+      window.alert(err.message || "Unable to create product.");
+    } finally {
+      setAdminSaving(false);
+    }
+  }
+
+  async function restockProduct(event) {
+    event.preventDefault();
+    const amount = Number(stockNewQty);
+    const product = inventory.find((item) => String(item.id) === String(stockProductId));
+    if (!product || !Number.isInteger(amount) || amount < 1) {
+      window.alert("Choose a product and enter a whole-number quantity greater than zero.");
+      return;
+    }
+    const nextQuantity = Number(product.stock_qty || 0) + amount;
+    try {
+      setAdminSaving(true);
+      await apiRequest("/operations/inventory/adjust", { method: "PATCH", body: JSON.stringify({ product_id: stockProductId, new_qty: nextQuantity, reason: "Admin stock replenishment" }) });
+      setStockNewQty("");
+      window.alert(product.name + " restocked. New quantity: " + nextQuantity + ".");
+      await loadDashboard();
+    } catch (err) {
+      window.alert(err.message || "Unable to restock product.");
+    } finally {
+      setAdminSaving(false);
+    }
   }
 
   async function updateOrder(orderId, status) {
@@ -360,6 +434,32 @@ export default function RoleDashboard({ currentUser }) {
         )}
 
         <Panel id="inventory" activeSection={activeSection} title="Inventory">
+          {role === "admin" && (
+            <div className="mb-7 grid gap-5 xl:grid-cols-2">
+              <form onSubmit={createProduct} className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                <h3 className="text-lg font-black">Add Product</h3>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <input required value={newProduct.sku} onChange={(e) => setNewProduct({ ...newProduct, sku: e.target.value })} placeholder="SKU" className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm" />
+                  <input required value={newProduct.name} onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })} placeholder="Product name" className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm" />
+                  <select value={newProduct.category_id} onChange={(e) => setNewProduct({ ...newProduct, category_id: e.target.value })} className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm"><option value="">No category</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select>
+                  <select value={newProduct.kind} onChange={(e) => setNewProduct({ ...newProduct, kind: e.target.value })} className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm"><option value="bike">Bike</option><option value="part">Part</option><option value="accessory">Accessory</option></select>
+                  <input required type="number" min="0" step="0.01" value={newProduct.price} onChange={(e) => setNewProduct({ ...newProduct, price: e.target.value })} placeholder="Price (PHP)" className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm" />
+                  <input required type="number" min="0" step="1" value={newProduct.stock_qty} onChange={(e) => setNewProduct({ ...newProduct, stock_qty: e.target.value })} placeholder="Initial stock" className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm" />
+                </div>
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(e) => setProductImageFile(e.target.files?.[0] || null)} className="block w-full text-sm text-slate-600" />
+                <input value={newProduct.image_url} onChange={(e) => setNewProduct({ ...newProduct, image_url: e.target.value })} placeholder="Or paste product image URL" className="w-full rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm" />
+                <textarea value={newProduct.description} onChange={(e) => setNewProduct({ ...newProduct, description: e.target.value })} rows={2} placeholder="Product description" className="w-full rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm" />
+                <button disabled={adminSaving} className="rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{adminSaving ? "Saving..." : "Add Product"}</button>
+              </form>
+              <form onSubmit={restockProduct} className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                <h3 className="text-lg font-black">Restock Inventory</h3>
+                <select required value={stockProductId} onChange={(e) => setStockProductId(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm"><option value="">Select product</option>{inventory.map((product) => <option key={product.id} value={product.id}>{product.name} — Current: {product.stock_qty}</option>)}</select>
+                <input required type="number" min="1" step="1" value={stockNewQty} onChange={(e) => setStockNewQty(e.target.value)} placeholder="Quantity to add" className="w-full rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm" />
+                <button disabled={adminSaving || !inventory.length} className="rounded-lg bg-slate-900 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{adminSaving ? "Updating..." : "Add Stock"}</button>
+              </form>
+            </div>
+          )}
+
           {inventory.length === 0 ? <Empty>No inventory products found.</Empty> : (
             <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
               {inventory.map((product) => (
