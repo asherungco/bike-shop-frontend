@@ -1829,28 +1829,28 @@ const navLinks = [
               </Link>
             ))}
 
-            {currentUser?.role === "customer" ? (
+            {currentUser ? (
               <>
-                <Link
-                  to="/cart"
-                  onClick={() => setMobileMenu(false)}
-                  className="flex items-center gap-2 text-slate-700"
-                >
-                  <ShoppingBag size={18} />
-                  Shopping Cart ({cartCount})
-                </Link>
-
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-700">
+                {currentUser.role === "customer" && (
+                  <Link
+                    to="/cart"
+                    onClick={() => setMobileMenu(false)}
+                    className="flex items-center gap-2 text-slate-700"
+                  >
+                    <ShoppingBag size={18} />
+                    Shopping Cart ({cartCount})
+                  </Link>
+                )}
+                <div className="flex items-center justify-between gap-3">
+                  <span className="min-w-0 truncate font-bold text-slate-700">
                     {currentUser.full_name || currentUser.name || currentUser.email}
                   </span>
-
                   <button
                     onClick={() => {
                       setMobileMenu(false);
                       onLogout();
                     }}
-                    className="inline-flex items-center gap-2 rounded-full border border-red-100 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-100"
+                    className="inline-flex shrink-0 items-center gap-2 rounded-full border border-red-100 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-100"
                   >
                     <LogOut size={16} />
                     Sign Out
