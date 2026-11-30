@@ -2451,62 +2451,6 @@ function CartPage({ cart, cartLoading, cartError, cartLocked, updateQuantity, re
   );
 }
 
-function ServicesPage() {
-  const services = [
-    {
-      icon: <Wrench size={28} />,
-      title: "Bike Maintenance",
-      description:
-        "Professional repair and maintenance services for your bicycle.",
-    },
-    {
-      icon: <ShieldCheck size={28} />,
-      title: "Trusted Products",
-      description:
-        "Find the parts and accessories you need for your next ride.",
-    },
-    {
-      icon: <Truck size={28} />,
-      title: "Easy Pickup",
-      description:
-        "Convenient online ordering with store pickup options.",
-    },
-  ];
-
-  return (
-    <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-20 lg:px-8">
-      <div className="text-center">
-        <p className="text-sm font-bold uppercase tracking-widest text-green-700">
-          More than just a bike shop
-        </p>
-        <h1 className="mt-2 text-4xl font-black">
-          Our Services
-        </h1>
-        <p className="mt-3 text-slate-500">
-          Keep your bike ready for every journey.
-        </p>
-      </div>
-
-      <div className="mt-12 grid gap-6 md:grid-cols-3">
-        {services.map((service) => (
-          <div
-            key={service.title}
-            className="rounded-2xl border border-slate-200 p-8"
-          >
-            <div className="inline-flex rounded-xl bg-green-100 p-4 text-green-700">
-              {service.icon}
-            </div>
-            <h2 className="mt-6 text-xl font-bold">{service.title}</h2>
-            <p className="mt-3 text-sm leading-6 text-slate-500">
-              {service.description}
-            </p>
-          </div>
-        ))}
-      </div>
-    </main>
-  );
-}
-
 function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
   const navigate = useNavigate();
   const [fulfillmentType, setFulfillmentType] = useState("store_pickup");
