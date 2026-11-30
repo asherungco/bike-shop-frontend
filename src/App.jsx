@@ -683,11 +683,6 @@ function StaffDashboard({ currentUser, onProductChanged }) {
   const [stockProductId, setStockProductId] = useState("");
   const [stockNewQty, setStockNewQty] = useState("");
   const [adminSaving, setAdminSaving] = useState(false);
-  const [posItems, setPosItems] = useState([]);
-  const [posCustomerId, setPosCustomerId] = useState("");
-  const [posProductId, setPosProductId] = useState("");
-  const [posQuantity, setPosQuantity] = useState(1);
-  const [posSubmitting, setPosSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [updating, setUpdating] = useState("");
@@ -739,7 +734,6 @@ function StaffDashboard({ currentUser, onProductChanged }) {
       setCustomers(customerResponse.data || []);
       setStaff(staffResponse.data || []);
       setAdminCategories(categoryResponse.data || []);
-      setPosCustomerId((current) => current || customerResponse.data?.[0]?.id || "");
       setStockProductId((current) => current || inventoryResponse.data?.[0]?.id || "");
     } catch (err) {
       setError(err.message || "Unable to load dashboard data.");
@@ -926,71 +920,6 @@ function StaffDashboard({ currentUser, onProductChanged }) {
       window.alert(err.message || "Unable to delete product.");
     } finally {
       setAdminSaving(false);
-    }
-  }
-
-  function addPosItem() {
-    const product = inventory.find((item) => item.id === posProductId);
-    const quantity = Number(posQuantity);
-    if (!product || !Number.isInteger(quantity) || quantity < 1) {
-      window.alert("Select a product and enter a valid quantity.");
-      return;
-    }
-
-    const existing = posItems.find((item) => item.product_id === product.id);
-    const nextQuantity = (existing?.quantity || 0) + quantity;
-    if (nextQuantity > Number(product.stock_qty)) {
-      window.alert(`Only ${product.stock_qty} unit(s) of this product are in stock.`);
-      return;
-    }
-
-    setPosItems((current) => {
-      const found = current.some((item) => item.product_id === product.id);
-      return found
-        ? current.map((item) => item.product_id === product.id ? { ...item, quantity: nextQuantity } : item)
-        : [...current, { product_id: product.id, quantity }];
-    });
-    setPosQuantity(1);
-  }
-
-  function removePosItem(productId) {
-    setPosItems((current) => current.filter((item) => item.product_id !== productId));
-  }
-
-  const posSubtotal = posItems.reduce((total, item) => {
-    const product = inventory.find((entry) => entry.id === item.product_id);
-    return total + Number(product?.price_centavos || 0) * item.quantity;
-  }, 0);
-
-  async function completePosSale() {
-    if (!posCustomerId) {
-      window.alert("Select a registered customer for this POS sale.");
-      return;
-    }
-    if (!posItems.length) {
-      window.alert("Add at least one product to the sale.");
-      return;
-    }
-    if (!window.confirm(`Complete this cash sale for ${formatMoney(posSubtotal)}?`)) return;
-
-    try {
-      setPosSubmitting(true);
-      const result = await apiRequest("/operations/pos/sales", {
-        method: "POST",
-        body: JSON.stringify({
-          customer_id: posCustomerId,
-          items: posItems,
-          fulfillment_type: "store_pickup",
-          notes: "Staff POS sale",
-        }),
-      });
-      window.alert(`POS sale completed. Order: ${result.data?.order_id || "Created"}`);
-      setPosItems([]);
-      await loadDashboard();
-    } catch (err) {
-      window.alert(err.message || "Unable to complete POS sale.");
-    } finally {
-      setPosSubmitting(false);
     }
   }
 
@@ -1191,7 +1120,6 @@ function StaffDashboard({ currentUser, onProductChanged }) {
             : [
                 { id: "overview", label: "Overview" },
                 { id: "orders", label: "Customer Orders" },
-                ...(currentUser.role !== "admin" ? [{ id: "pos", label: "Point of Sale" }] : []),
                 { id: "repairs", label: "Repair Bookings" },
                 { id: "inventory", label: "Inventory" },
                 { id: "customers", label: "Customers" },
@@ -1332,7 +1260,7 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                               Placed: {formatDate(order.created_at)}
                             </p>
                             <p className="mt-1 text-sm text-slate-500">
-                              {order.sales_channel === "pos" ? "POS Sale" : "Online Order"} · {order.fulfillment_type === "delivery" ? "Delivery" : "Store Pickup"}
+                              {order.sales_channel === "pos" ? "In-store Sale" : "Online Order"} · {order.fulfillment_type === "delivery" ? "Delivery" : "Store Pickup"}
                             </p>
                             {order.fulfillment_type === "delivery" && (
                               <div className="mt-2 text-sm text-slate-600">
@@ -1449,82 +1377,6 @@ function StaffDashboard({ currentUser, onProductChanged }) {
                   })}
                 </div>
               )}
-            </section>
-            )}
-
-
-
-            {activeSection === "pos" && currentUser.role !== "admin" && (
-            <section className="mt-8 rounded-[1.75rem] border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-7">
-              <div>
-                <h2 className="text-2xl font-bold text-slate-900">Point of Sale</h2>
-                <p className="mt-1 text-sm text-slate-500">Create an in-store cash sale for a registered customer.</p>
-              </div>
-
-              <div className="mt-6 grid gap-4 md:grid-cols-3">
-                <label className="text-sm font-semibold text-slate-700">
-                  Customer
-                  <select value={posCustomerId} onChange={(event) => setPosCustomerId(event.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3">
-                    <option value="">Select customer</option>
-                    {customers.map((customer) => (
-                      <option key={customer.id} value={customer.id}>{customer.full_name} — {customer.email}</option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="text-sm font-semibold text-slate-700">
-                  Product
-                  <select value={posProductId} onChange={(event) => setPosProductId(event.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3">
-                    <option value="">Select product</option>
-                    {inventory.filter((product) => product.is_active && product.stock_qty > 0).map((product) => (
-                      <option key={product.id} value={product.id}>{product.name} — {formatMoney(product.price_centavos)} ({product.stock_qty} in stock)</option>
-                    ))}
-                  </select>
-                </label>
-
-                <div className="flex items-end gap-2">
-                  <label className="flex-1 text-sm font-semibold text-slate-700">
-                    Quantity
-                    <input type="number" min="1" max="100" value={posQuantity} onChange={(event) => setPosQuantity(event.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3" />
-                  </label>
-                  <button onClick={addPosItem} type="button" className="rounded-xl bg-slate-900 px-5 py-3 font-bold text-white hover:bg-green-700">Add</button>
-                </div>
-              </div>
-
-              {posItems.length ? (
-                <div className="mt-6 overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead><tr className="border-b text-slate-500"><th className="py-3">Product</th><th className="py-3">Qty</th><th className="py-3">Unit Price</th><th className="py-3">Total</th><th className="py-3"></th></tr></thead>
-                    <tbody>
-                      {posItems.map((item) => {
-                        const product = inventory.find((entry) => entry.id === item.product_id);
-                        return (
-                          <tr key={item.product_id} className="border-b">
-                            <td className="py-3 font-semibold">{product?.name || "Product"}</td>
-                            <td className="py-3">{item.quantity}</td>
-                            <td className="py-3">{formatMoney(product?.price_centavos)}</td>
-                            <td className="py-3 font-bold">{formatMoney(Number(product?.price_centavos || 0) * item.quantity)}</td>
-                            <td className="py-3 text-right"><button onClick={() => removePosItem(item.product_id)} className="font-bold text-red-600 hover:underline">Remove</button></td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p className="mt-6 rounded-xl bg-slate-50 p-5 text-sm text-slate-500">No products added to this sale yet.</p>
-              )}
-
-              <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t pt-5">
-                <div>
-                  <p className="text-sm text-slate-500">Cash Sale Total</p>
-                  <p className="text-2xl font-black text-green-700">{formatMoney(posSubtotal)}</p>
-                </div>
-                <button onClick={completePosSale} disabled={posSubmitting || !posItems.length || !posCustomerId} className="rounded-full bg-green-700 px-7 py-3 font-bold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50">
-                  {posSubmitting ? "Completing Sale..." : "Complete POS Sale"}
-                </button>
-              </div>
-              {!customers.length && <p className="mt-3 text-sm text-amber-700">No registered customer accounts are available for POS sales.</p>}
             </section>
             )}
 
