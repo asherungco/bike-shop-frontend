@@ -11,13 +11,13 @@ import {
 import {
   Bike,
   Search,
+  ChevronRight,
   ShoppingBag,
   Menu,
   ArrowRight,
   Wrench,
   ShieldCheck,
   Truck,
-  ChevronRight,
   X,
   ArrowLeft,
   Plus,
@@ -28,13 +28,28 @@ import {
 import { apiRequest } from "./services/api.js";
 import { supabase } from "./supabase.js";
 
-const categoryIcons = {
-  Bikes: "🚵",
-  "Wheels & Tires": "🛞",
-  Brakes: "⚙️",
-  Drivetrain: "⛓️",
-  Accessories: "🪖",
+const categoryFallbackImages = {
+  Bikes: "https://images.unsplash.com/photo-1485965120184-e220f721d03e?w=900&auto=format&fit=crop&q=85",
+  "Wheels & Tires": "https://images.unsplash.com/photo-1511994298241-608e28f14fde?w=900&auto=format&fit=crop&q=85",
+  Brakes: "https://images.unsplash.com/photo-1507035895480-2b3156c31fc8?w=900&auto=format&fit=crop&q=85",
+  Drivetrain: "https://images.unsplash.com/photo-1517649763962-0c623066013b?w=900&auto=format&fit=crop&q=85",
+  Accessories: "https://images.unsplash.com/photo-1544191696-15693072a59b?w=900&auto=format&fit=crop&q=85",
 };
+
+function getCategoryImage(category, products) {
+  return products.find((product) => product.category === category.name && product.image_url)?.image_url
+    || categoryFallbackImages[category.name]
+    || categoryFallbackImages.Bikes;
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+    reader.onerror = () => reject(new Error("Could not read the selected image."));
+    reader.readAsDataURL(file);
+  });
+}
 
 function formatPrice(priceCentavos) {
   return new Intl.NumberFormat("en-PH", {
@@ -253,7 +268,11 @@ function AIBikeAssistant() {
 function App() {
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
+  const [storeRefreshKey, setStoreRefreshKey] = useState(0);
   const [cart, setCart] = useState([]);
+  const [cartLoading, setCartLoading] = useState(false);
+  const [cartError, setCartError] = useState("");
+  const [cartLocked, setCartLocked] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -311,49 +330,155 @@ function App() {
     }
 
     loadStoreData();
-  }, []);
+  }, [storeRefreshKey]);
 
-  function addToCart(product) {
-    if (!currentUser) {
-      window.alert(
-        "Please log in or create an account to add products to your cart."
-      );
+  useEffect(() => {
+    let active = true;
+
+    if (!currentUser || currentUser.role !== "customer") {
+      return () => {
+        active = false;
+      };
+    }
+
+    Promise.resolve()
+      .then(() => {
+        if (!active) return null;
+        setCartLoading(true);
+        setCartError("");
+        return apiRequest("/cart");
+      })
+      .then((result) => {
+        if (!active || !result) return;
+        setCart(
+          (result.data?.items || []).map((item) => ({
+            ...(item.product || {}),
+            id: item.product_id,
+            cart_item_id: item.id,
+            quantity: item.quantity,
+          }))
+        );
+        setCartLocked(Boolean(result.data?.cart_locked));
+      })
+      .catch((err) => {
+        if (active) setCartError(err.message || "Unable to load your shopping cart.");
+      })
+      .finally(() => {
+        if (active) setCartLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [currentUser]);
+
+  async function addToCart(product) {
+    if (!currentUser || currentUser.role !== "customer") {
+      window.alert("Please sign in with a customer account to add products to your cart.");
+      return;
+    }
+    if (cartLocked) {
+      window.alert("Your cart is locked while a payment is pending.");
       return;
     }
 
-    setCart((currentCart) => {
-      const existing = currentCart.find(
-        (item) => item.id === product.id
-      );
+    if (Number(product.stock_qty) <= 0) {
+      window.alert("This product is currently out of stock.");
+      return;
+    }
 
-      if (existing) {
-        return currentCart.map((item) =>
-          item.id === product.id
-            ? { ...item, quantity: item.quantity + 1 }
-            : item
+    const existing = cart.find((item) => item.id === product.id);
+    if (existing && existing.quantity >= Number(product.stock_qty)) {
+      window.alert("You already have all available stock of this product in your cart.");
+      return;
+    }
+
+    try {
+      const result = await apiRequest("/cart/items", {
+        method: "POST",
+        body: JSON.stringify({ product_id: product.id, quantity: 1 }),
+      });
+      setCart(
+        (result.data?.items || []).map((item) => ({
+          ...(item.product || {}),
+          id: item.product_id,
+          cart_item_id: item.id,
+          quantity: item.quantity,
+        }))
+      );
+      setCartLocked(Boolean(result.data?.cart_locked));
+      setCartError("");
+    } catch (err) {
+      window.alert(err.message || "Unable to add this product to your cart.");
+    }
+  }
+
+  async function updateQuantity(productId, amount) {
+    const item = cart.find((cartItem) => cartItem.id === productId);
+    if (!item) return;
+
+    const nextQuantity = item.quantity + amount;
+
+    try {
+      if (nextQuantity <= 0) {
+        const result = await apiRequest(`/cart/items/${item.cart_item_id}`, {
+          method: "DELETE",
+        });
+        setCart(
+          (result.data?.items || []).map((cartItem) => ({
+            ...(cartItem.product || {}),
+            id: cartItem.product_id,
+            cart_item_id: cartItem.id,
+            quantity: cartItem.quantity,
+          }))
         );
+        setCartLocked(Boolean(result.data?.cart_locked));
+        return;
       }
 
-      return [...currentCart, { ...product, quantity: 1 }];
-    });
+      const availableStock = Number(item.available_stock_qty ?? item.stock_qty ?? 0);
+      if (nextQuantity > availableStock) {
+        window.alert(`Only ${availableStock} unit(s) are currently available.`);
+        return;
+      }
+
+      const result = await apiRequest(`/cart/items/${item.cart_item_id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ quantity: nextQuantity }),
+      });
+      setCart(
+        (result.data?.items || []).map((cartItem) => ({
+          ...(cartItem.product || {}),
+          id: cartItem.product_id,
+          cart_item_id: cartItem.id,
+          quantity: cartItem.quantity,
+        }))
+      );
+      setCartLocked(Boolean(result.data?.cart_locked));
+    } catch (err) {
+      window.alert(err.message || "Unable to update your cart.");
+    }
   }
 
-  function updateQuantity(productId, amount) {
-    setCart((currentCart) =>
-      currentCart
-        .map((item) =>
-          item.id === productId
-            ? { ...item, quantity: item.quantity + amount }
-            : item
-        )
-        .filter((item) => item.quantity > 0)
-    );
-  }
+  async function removeFromCart(productId) {
+    const item = cart.find((cartItem) => cartItem.id === productId);
+    if (!item) return;
 
-  function removeFromCart(productId) {
-    setCart((currentCart) =>
-      currentCart.filter((item) => item.id !== productId)
-    );
+    try {
+      const result = await apiRequest(`/cart/items/${item.cart_item_id}`, {
+        method: "DELETE",
+      });
+      setCart(
+        (result.data?.items || []).map((cartItem) => ({
+          ...(cartItem.product || {}),
+          id: cartItem.product_id,
+          cart_item_id: cartItem.id,
+          quantity: cartItem.quantity,
+        }))
+      );
+    } catch (err) {
+      window.alert(err.message || "Unable to remove this product.");
+    }
   }
 
   async function handleLogout() {
@@ -369,6 +494,10 @@ function App() {
       localStorage.removeItem("bike_shop_token");
       localStorage.removeItem("bike_shop_user");
       setCurrentUser(null);
+      setCart([]);
+      setCartError("");
+      setCartLocked(false);
+      setCartLoading(false);
     }
   }
 
@@ -413,7 +542,7 @@ function App() {
               element={
                 currentUser &&
                 ["admin", "employee", "mechanic"].includes(currentUser.role)
-                  ? <StaffDashboard currentUser={currentUser} />
+                  ? <StaffDashboard currentUser={currentUser} onProductChanged={() => setStoreRefreshKey((value) => value + 1)} />
                   : <Navigate to="/login" replace />
               }
             />
@@ -446,6 +575,7 @@ function App() {
                 <ProductPage
                   products={products}
                   addToCart={addToCart}
+                  currentUser={currentUser}
                 />
               }
             />
@@ -453,19 +583,66 @@ function App() {
             <Route
               path="/cart"
               element={
-                currentUser ? (
+                currentUser?.role === "customer" ? (
                   <CartPage
                     cart={cart}
+                    cartLoading={cartLoading}
+                    cartError={cartError}
+                    cartLocked={cartLocked}
                     updateQuantity={updateQuantity}
                     removeFromCart={removeFromCart}
                   />
                 ) : (
-                  <Navigate to="/login" replace />
+                  <Navigate to={currentUser ? "/dashboard" : "/login"} replace />
                 )
               }
             />
 
-            <Route path="/services" element={<ServicesPage />} />
+            <Route
+              path="/my-repairs"
+              element={
+                currentUser?.role === "customer" ? (
+                  <MyRepairsPage />
+                ) : (
+                  <Navigate to={currentUser ? "/dashboard" : "/login"} replace />
+                )
+              }
+            />
+
+            <Route
+              path="/my-orders"
+              element={
+                currentUser?.role === "customer" ? (
+                  <MyOrdersPage />
+                ) : (
+                  <Navigate to={currentUser ? "/dashboard" : "/login"} replace />
+                )
+              }
+            />
+
+            <Route
+              path="/checkout"
+              element={
+                currentUser?.role === "customer" ? (
+                  <CheckoutPage cart={cart} currentUser={currentUser} onCheckoutStarted={setCartLocked} />
+                ) : (
+                  <Navigate to={currentUser ? "/dashboard" : "/login"} replace />
+                )
+              }
+            />
+
+            <Route
+              path="/payment/result"
+              element={
+                currentUser?.role === "customer" ? (
+                  <PaymentResultPage onPaymentConfirmed={setCart} onPaymentUnlocked={setCartLocked} />
+                ) : (
+                  <Navigate to={currentUser ? "/dashboard" : "/login"} replace />
+                )
+              }
+            />
+
+            <Route path="/services" element={<ServicesPage currentUser={currentUser} />} />
 
             <Route
               path="/login"
@@ -487,13 +664,29 @@ function App() {
 
 
 
-function StaffDashboard({ currentUser }) {
+function StaffDashboard({ currentUser, onProductChanged }) {
+  const [activeSection, setActiveSection] = useState("overview");
   const [orders, setOrders] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [inventory, setInventory] = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [staff, setStaff] = useState([]);
+  const [newStaff, setNewStaff] = useState({ full_name: "", email: "", password: "", role: "employee" });
+  const [adminCategories, setAdminCategories] = useState([]);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [newProduct, setNewProduct] = useState({
+    sku: "", name: "", category_id: "", kind: "bike",
+    price: "", stock_qty: "0", description: "", image_url: ""
+  });
+  const [productImageFile, setProductImageFile] = useState(null);
+  const [productImagePreview, setProductImagePreview] = useState("");
+  const [stockProductId, setStockProductId] = useState("");
+  const [stockNewQty, setStockNewQty] = useState("");
+  const [adminSaving, setAdminSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [updating, setUpdating] = useState("");
+  const isMechanic = currentUser.role === "mechanic";
 
   const formatMoney = (centavos) =>
     new Intl.NumberFormat("en-PH", {
@@ -509,16 +702,39 @@ function StaffDashboard({ currentUser }) {
       setLoading(true);
       setError("");
 
-      const [orderResponse, bookingResponse, inventoryResponse] =
+      const [orderResponse, bookingResponse, inventoryResponse, customerResponse, categoryResponse, staffResponse] =
         await Promise.all([
-          apiRequest("/operations/orders?limit=100"),
-          apiRequest("/bookings?limit=100"),
+          isMechanic
+            ? Promise.resolve({ data: [], pagination: { pages: 1 } })
+            : apiRequest(`/operations/orders?limit=100&page=1&archived=false`),
+          apiRequest(`/bookings?limit=100&page=1&archived=false`),
           apiRequest("/operations/inventory"),
+          isMechanic ? Promise.resolve({ data: [] }) : apiRequest("/operations/customers"),
+          currentUser.role === "admin" ? apiRequest("/categories") : Promise.resolve({ data: [] }),
+          currentUser.role === "admin" ? apiRequest("/auth/staff") : Promise.resolve({ data: [] }),
         ]);
 
-      setOrders(orderResponse.data || []);
-      setBookings(bookingResponse.data || []);
+      // Load every page so dashboard counts and records are not silently capped at 100.
+      const orderPages = orderResponse.pagination?.pages || 1;
+      const bookingPages = bookingResponse.pagination?.pages || 1;
+      const [remainingOrderPages, remainingBookingPages] = await Promise.all([
+        Promise.all(Array.from({ length: Math.max(0, orderPages - 1) }, (_, index) =>
+          apiRequest(`/operations/orders?limit=100&page=${index + 2}&archived=false`)
+        )),
+        Promise.all(Array.from({ length: Math.max(0, bookingPages - 1) }, (_, index) =>
+          apiRequest(`/bookings?limit=100&page=${index + 2}&archived=false`)
+        )),
+      ]);
+      const allOrders = [ ...(orderResponse.data || []), ...remainingOrderPages.flatMap((page) => page.data || []) ];
+      const allBookings = [ ...(bookingResponse.data || []), ...remainingBookingPages.flatMap((page) => page.data || []) ];
+
+      setOrders(allOrders);
+      setBookings(allBookings);
       setInventory(inventoryResponse.data || []);
+      setCustomers(customerResponse.data || []);
+      setStaff(staffResponse.data || []);
+      setAdminCategories(categoryResponse.data || []);
+      setStockProductId((current) => current || inventoryResponse.data?.[0]?.id || "");
     } catch (err) {
       setError(err.message || "Unable to load dashboard data.");
     } finally {
@@ -527,8 +743,200 @@ function StaffDashboard({ currentUser }) {
   }
 
   useEffect(() => {
-    loadDashboard();
+    const requestId = window.setTimeout(() => {
+      loadDashboard();
+    }, 0);
+    return () => window.clearTimeout(requestId);
   }, []);
+
+  async function createStaffAccount(event) {
+    event.preventDefault();
+    if (newStaff.full_name.trim().length < 2 || newStaff.password.length < 8) { window.alert("Enter a name and a password with at least 8 characters."); return; }
+    try {
+      setAdminSaving(true);
+      await apiRequest("/auth/staff", { method: "POST", body: JSON.stringify({ full_name: newStaff.full_name.trim(), email: newStaff.email.trim(), password: newStaff.password, role: newStaff.role }) });
+      setNewStaff({ full_name: "", email: "", password: "", role: "employee" });
+      window.alert("Staff account created successfully."); await loadDashboard();
+    } catch (err) { window.alert(err.message || "Unable to create staff account."); }
+    finally { setAdminSaving(false); }
+  }
+
+  async function updateStaffRole(userId, role) {
+    if (!window.confirm("Change this account role? Its dashboard permissions will change immediately.")) { await loadDashboard(); return; }
+    try { setUpdating(userId); await apiRequest("/auth/staff/" + userId + "/role", { method: "PATCH", body: JSON.stringify({ role }) }); await loadDashboard(); }
+    catch (err) { window.alert(err.message || "Unable to update account role."); await loadDashboard(); }
+    finally { setUpdating(""); }
+  }
+
+  async function createAdminCategory(event) {
+    event.preventDefault();
+    if (!newCategoryName.trim()) return;
+
+    try {
+      setAdminSaving(true);
+      await apiRequest("/categories", {
+        method: "POST",
+        body: JSON.stringify({ name: newCategoryName.trim() }),
+      });
+      setNewCategoryName("");
+      window.alert("Category created.");
+      await loadDashboard();
+    } catch (err) {
+      window.alert(err.message || "Unable to create category.");
+    } finally {
+      setAdminSaving(false);
+    }
+  }
+
+  async function createAdminProduct(event) {
+    event.preventDefault();
+    const price = Number(newProduct.price);
+    const stock = Number(newProduct.stock_qty);
+
+    if (!Number.isFinite(price) || price < 0 || !Number.isInteger(stock) || stock < 0) {
+      window.alert("Enter a valid price and whole-number stock quantity.");
+      return;
+    }
+
+    try {
+      setAdminSaving(true);
+      let imageUrl = newProduct.image_url.trim() || null;
+      if (productImageFile) {
+        const imageUpload = await apiRequest("/products/images", {
+          method: "POST",
+          body: JSON.stringify({
+            image_data: await fileToBase64(productImageFile),
+            content_type: productImageFile.type,
+            file_name: productImageFile.name,
+          }),
+        });
+        imageUrl = imageUpload.data?.public_url || null;
+        if (!imageUrl) throw new Error("The image was uploaded but no public image URL was returned.");
+      }
+      await apiRequest("/products", {
+        method: "POST",
+        body: JSON.stringify({
+          sku: newProduct.sku.trim(),
+          name: newProduct.name.trim(),
+          category_id: newProduct.category_id ? Number(newProduct.category_id) : null,
+          kind: newProduct.kind,
+          price_centavos: Math.round(price * 100),
+          stock_qty: stock,
+          description: newProduct.description.trim(),
+          requires_assembly: false,
+          is_active: true,
+          image_url: imageUrl,
+        }),
+      });
+      setNewProduct({
+        sku: "", name: "", category_id: "", kind: "bike",
+        price: "", stock_qty: "0", description: "", image_url: ""
+      });
+      setProductImageFile(null);
+      setProductImagePreview("");
+      window.alert("Product created. It is now published to the shop.");
+      onProductChanged?.();
+      await loadDashboard();
+    } catch (err) {
+      window.alert(err.message || "Unable to create product.");
+    } finally {
+      setAdminSaving(false);
+    }
+  }
+
+  async function adjustAdminStock(event) {
+    event.preventDefault();
+    const quantityToAdd = Number(stockNewQty);
+    const selectedProduct = inventory.find((product) => product.id === stockProductId);
+
+    if (!selectedProduct || !Number.isInteger(quantityToAdd) || quantityToAdd < 1) {
+      window.alert("Choose a product and enter a whole-number quantity greater than zero.");
+      return;
+    }
+
+    const updatedQuantity = Number(selectedProduct.stock_qty || 0) + quantityToAdd;
+
+    try {
+      setAdminSaving(true);
+      await apiRequest("/operations/inventory/adjust", {
+        method: "PATCH",
+        body: JSON.stringify({
+          product_id: stockProductId,
+          new_qty: updatedQuantity,
+          reason: "Admin stock replenishment",
+        }),
+      });
+      setStockNewQty("");
+      window.alert("Stock replenished. " + selectedProduct.name + " now has " + updatedQuantity + " unit(s).");
+      await loadDashboard();
+    } catch (err) {
+      window.alert(err.message || "Unable to restock product.");
+    } finally {
+      setAdminSaving(false);
+    }
+  }
+
+  async function editAdminProduct(product) {
+    const name = window.prompt("Product name:", product.name);
+    if (name === null) return;
+    const priceInput = window.prompt("Price in PHP:", (Number(product.price_centavos || 0) / 100).toFixed(2));
+    if (priceInput === null) return;
+    const price = Number(priceInput);
+    if (!name.trim() || !Number.isFinite(price) || price < 0) {
+      window.alert("Enter a valid product name and price.");
+      return;
+    }
+    const description = window.prompt("Product description:", product.description || "");
+    if (description === null) return;
+
+    try {
+      setAdminSaving(true);
+      await apiRequest(`/products/${product.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: name.trim(),
+          price_centavos: Math.round(price * 100),
+          description,
+        }),
+      });
+      window.alert("Product updated.");
+      await loadDashboard();
+    } catch (err) {
+      window.alert(err.message || "Unable to update product.");
+    } finally {
+      setAdminSaving(false);
+    }
+  }
+
+  async function deleteAdminProduct(product) {
+    if (!window.confirm(`Delete ${product.name}? It will be removed from the customer shop. Items linked to order or inventory history will be retained for record keeping.`)) return;
+    try {
+      setAdminSaving(true);
+      const result = await apiRequest(`/products/${product.id}`, { method: "DELETE" });
+      window.alert(result.message || "Product deleted.");
+      await loadDashboard();
+      onProductChanged?.();
+    } catch (err) {
+      window.alert(err.message || "Unable to delete product.");
+    } finally {
+      setAdminSaving(false);
+    }
+  }
+
+  async function markOrderRefundCompleted(paymentId, orderId) {
+    if (!window.confirm("Have you completed the refund in your Maya account?")) return;
+    try {
+      setUpdating(orderId);
+      await apiRequest(`/operations/payments/${paymentId}/refund`, { method: "PATCH" });
+      window.alert("Refund marked as completed.");
+      await loadDashboard();
+    } catch (err) {
+      window.alert(err.message || "Unable to update refund status.");
+      await loadDashboard();
+    } finally {
+      setUpdating("");
+    }
+  }
 
   async function updateOrderStatus(orderId, status) {
     const labels = {
@@ -560,27 +968,79 @@ function StaffDashboard({ currentUser }) {
     }
   }
 
-  async function updateBookingStatus(bookingId, status) {
-    const action =
-      status === "confirmed" ? "confirm this booking" : "cancel this booking";
+  async function updateBookingStatus(bookingId, status, finalCostCentavos = null) {
+    const labels = {
+      confirmed: "confirm this booking",
+      in_repair: "start repairing this bike",
+      ready_for_pickup: "mark this repair as ready for pickup",
+      completed: "complete this repair",
+      cancelled: "cancel this booking",
+    };
+    const action = labels[status] || "update this booking";
 
-    if (!window.confirm(`Are you sure you want to ${action}?`)) {
-      return;
-    }
+    if (!window.confirm(`Are you sure you want to ${action}?`)) return;
 
     try {
       setUpdating(bookingId);
-
       await apiRequest(`/bookings/${bookingId}/status`, {
         method: "PATCH",
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({
+          status,
+          ...(finalCostCentavos !== null ? { final_cost_centavos: finalCostCentavos } : {}),
+        }),
       });
-
-      window.alert("Booking updated successfully.");
+      window.alert("Repair booking updated successfully.");
       await loadDashboard();
     } catch (err) {
-      window.alert(err.message || "Unable to update booking.");
+      window.alert(err.message || "Unable to update repair booking.");
       await loadDashboard();
+    } finally {
+      setUpdating("");
+    }
+  }
+
+  async function markRepairPaymentReceived(bookingId) {
+    if (!window.confirm("Confirm that the customer has paid the repair cost at the shop?")) return;
+    try {
+      setUpdating(bookingId);
+      await apiRequest(`/bookings/${bookingId}/payment`, {
+        method: "PATCH",
+        body: JSON.stringify({ payment_status: "paid" }),
+      });
+      window.alert("Repair payment recorded.");
+      await loadDashboard();
+    } catch (err) {
+      window.alert(err.message || "Unable to record repair payment.");
+      await loadDashboard();
+    } finally {
+      setUpdating("");
+    }
+  }
+
+
+  async function deleteOrder(order) {
+    if (!window.confirm(`Delete order #${String(order.id).slice(0, 8).toUpperCase()} from the active orders list? Payment and order history will be retained for record keeping.`)) return;
+    try {
+      setUpdating(order.id);
+      const result = await apiRequest(`/operations/orders/${order.id}`, { method: "DELETE" });
+      window.alert(result.message || "Order deleted from the active list.");
+      await loadDashboard();
+    } catch (err) {
+      window.alert(err.message || "Unable to delete order.");
+    } finally {
+      setUpdating("");
+    }
+  }
+
+  async function deleteBooking(booking) {
+    if (!window.confirm("Delete this repair booking from the active list? Its booking history will be retained. Any active appointment will be cancelled and its time slot released.")) return;
+    try {
+      setUpdating(booking.id);
+      const result = await apiRequest(`/bookings/${booking.id}`, { method: "DELETE" });
+      window.alert(result.message || "Repair booking deleted from the active list.");
+      await loadDashboard();
+    } catch (err) {
+      window.alert(err.message || "Unable to delete repair booking.");
     } finally {
       setUpdating("");
     }
@@ -618,24 +1078,25 @@ function StaffDashboard({ currentUser }) {
   ).length;
 
   const activeBookings = bookings.filter((booking) =>
-    ["held", "confirmed"].includes(booking.status)
+    ["pending", "confirmed", "in_repair", "ready_for_pickup"].includes(booking.status)
   ).length;
 
   return (
-    <div className="min-h-screen bg-slate-100 px-4 py-8 md:px-6">
+    <div className="min-h-screen bg-[#f4f6f8] px-3 py-5 sm:px-5 sm:py-8 md:px-6">
       <div className="mx-auto max-w-7xl">
         {/* HEADER */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="relative isolate flex flex-col gap-5 overflow-hidden rounded-[2rem] border border-slate-800 bg-[#101b1a] p-6 text-white shadow-xl sm:flex-row sm:items-center sm:justify-between sm:p-9">
           <div>
-            <h1 className="text-3xl font-black text-slate-900">
-              Staff Dashboard
+            <p className="mb-3 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-emerald-300"><span className="h-2 w-2 rounded-full bg-emerald-400" /> Bike Shop Operations</p>
+            <h1 className="text-2xl font-black text-white sm:text-3xl">
+              {isMechanic ? "Mechanic Dashboard" : currentUser.role === "admin" ? "Admin Dashboard" : "Staff Dashboard"}
             </h1>
 
-            <p className="mt-2 text-slate-600">
-              Welcome, {currentUser.full_name || currentUser.email}
+            <p className="mt-2 text-sm text-slate-300">
+              Welcome back, {currentUser.full_name || currentUser.email}
             </p>
 
-            <p className="font-bold capitalize text-green-700">
+            <p className="mt-3 inline-flex rounded-full border border-green-400/30 bg-green-400/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-green-300">
               {currentUser.role}
             </p>
           </div>
@@ -643,11 +1104,33 @@ function StaffDashboard({ currentUser }) {
           <button
             onClick={loadDashboard}
             disabled={loading}
-            className="rounded-lg bg-green-700 px-5 py-3 font-bold text-white disabled:opacity-50"
+            className="w-full rounded-xl border border-white/15 bg-white/10 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/20 disabled:opacity-50 sm:w-auto"
           >
             {loading ? "Refreshing..." : "Refresh Dashboard"}
           </button>
         </div>
+
+        <nav className="mt-5 grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm sm:mt-7 sm:grid-cols-3 sm:p-3 lg:grid-cols-6" aria-label={currentUser.role === "admin" ? "Admin dashboard sections" : "Staff dashboard sections"}>
+          {(isMechanic
+            ? [
+                { id: "overview", label: "Overview" },
+                { id: "repairs", label: "Repair Queue" },
+                { id: "inventory", label: "Parts & Inventory" },
+              ]
+            : [
+                { id: "overview", label: "Overview" },
+                { id: "orders", label: "Customer Orders" },
+                { id: "repairs", label: "Repair Bookings" },
+                { id: "inventory", label: "Inventory" },
+                { id: "customers", label: "Customers" },
+                ...(currentUser.role === "admin" ? [{ id: "staff", label: "Staff Management" }] : []),
+              ]
+          ).map((item) => (
+            <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} className={`w-full rounded-xl px-3 py-3 text-left text-sm font-bold transition sm:px-4 ${activeSection === item.id ? "bg-[#14231f] text-white shadow-sm" : "text-slate-600 hover:bg-emerald-50 hover:text-emerald-800"}`}>
+              {item.label}
+            </button>
+          ))}
+        </nav>
 
         {loading ? (
           <p className="mt-10 text-slate-500">
@@ -665,39 +1148,64 @@ function StaffDashboard({ currentUser }) {
           </div>
         ) : (
           <>
-            {/* DASHBOARD SUMMARY */}
-            <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-xl bg-white p-6 shadow-sm">
-                <p className="text-sm text-slate-500">Total Orders</p>
-                <p className="mt-2 text-3xl font-black">
-                  {orders.length}
-                </p>
-              </div>
+            {activeSection === "overview" && (
+              isMechanic ? (
+                <section className="mt-8 space-y-6">
+                  <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-700">Workshop workspace</p>
+                        <h2 className="mt-2 text-2xl font-black text-slate-900 sm:text-3xl">Repair Overview</h2>
+                        <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">Review confirmed jobs, inspect customer-reported bike issues, and keep each repair moving through the workshop.</p>
+                      </div>
+                      <button type="button" onClick={() => setActiveSection("repairs")} className="rounded-xl bg-green-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-green-800">Open Repair Queue</button>
+                    </div>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><p className="text-sm text-slate-500">Waiting to Start</p><p className="mt-2 text-3xl font-black text-slate-900">{bookings.filter((booking) => booking.status === "confirmed").length}</p><p className="mt-1 text-xs text-slate-400">Confirmed repair jobs</p></div>
+                    <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-6 shadow-sm"><p className="text-sm text-blue-700">In Progress</p><p className="mt-2 text-3xl font-black text-blue-900">{bookings.filter((booking) => booking.status === "in_repair").length}</p><p className="mt-1 text-xs text-blue-600">Currently being repaired</p></div>
+                    <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-6 shadow-sm"><p className="text-sm text-emerald-700">Ready for Pickup</p><p className="mt-2 text-3xl font-black text-emerald-900">{bookings.filter((booking) => booking.status === "ready_for_pickup").length}</p><p className="mt-1 text-xs text-emerald-700">Awaiting customer collection</p></div>
+                    <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><p className="text-sm text-slate-500">Today's Appointments</p><p className="mt-2 text-3xl font-black text-slate-900">{bookings.filter((booking) => booking.service_slots?.starts_at && new Date(booking.service_slots.starts_at).toDateString() === new Date().toDateString()).length}</p><p className="mt-1 text-xs text-slate-400">Scheduled for today</p></div>
+                  </div>
+                  <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-lg font-bold text-slate-900">Next workshop jobs</h3><p className="mt-1 text-sm text-slate-500">Upcoming confirmed and active repairs</p></div><span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-bold">{activeBookings} active</span></div>
+                    {bookings.filter((booking) => ["confirmed", "in_repair", "ready_for_pickup"].includes(booking.status)).sort((a, b) => new Date(a.service_slots?.starts_at || a.created_at) - new Date(b.service_slots?.starts_at || b.created_at)).slice(0, 4).length ? (
+                      <div className="mt-4 divide-y divide-slate-100">
+                        {bookings.filter((booking) => ["confirmed", "in_repair", "ready_for_pickup"].includes(booking.status)).sort((a, b) => new Date(a.service_slots?.starts_at || a.created_at) - new Date(b.service_slots?.starts_at || b.created_at)).slice(0, 4).map((booking) => (
+                          <div key={booking.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                            <div><p className="font-semibold text-slate-900">{booking.service_slots?.service_types?.name || "Repair Service"}</p><p className="text-sm text-slate-500">{booking.users?.full_name || "Customer"} · {booking.bike_description || booking.bikes?.nickname || "Bike details unavailable"}</p></div>
+                            <span className={`rounded-full px-3 py-1 text-xs font-bold capitalize ${booking.status === "in_repair" ? "bg-blue-100 text-blue-800" : booking.status === "ready_for_pickup" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>{booking.status.replaceAll("_", " ")}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : <p className="mt-5 rounded-xl bg-slate-50 p-5 text-sm text-slate-500">No confirmed or active repair jobs right now.</p>}
+                  </div>
+                </section>
+              ) : (
+                <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                  <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] transition hover:-translate-y-1 hover:shadow-lg">
+                    <p className="text-sm text-slate-500">Total Orders</p>
+                    <p className="mt-2 text-3xl font-black">{orders.length}</p>
+                  </div>
+                  <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] transition hover:-translate-y-1 hover:shadow-lg">
+                    <p className="text-sm text-slate-500">Orders to Process</p>
+                    <p className="mt-2 text-3xl font-black">{paidOrders}</p>
+                  </div>
+                  <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] transition hover:-translate-y-1 hover:shadow-lg">
+                    <p className="text-sm text-slate-500">Total Bookings</p>
+                    <p className="mt-2 text-3xl font-black">{bookings.length}</p>
+                  </div>
+                  <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] transition hover:-translate-y-1 hover:shadow-lg">
+                    <p className="text-sm text-slate-500">Active Bookings</p>
+                    <p className="mt-2 text-3xl font-black">{activeBookings}</p>
+                  </div>
+                </div>
+              )
+            )}
 
-              <div className="rounded-xl bg-white p-6 shadow-sm">
-                <p className="text-sm text-slate-500">Orders to Process</p>
-                <p className="mt-2 text-3xl font-black">
-                  {paidOrders}
-                </p>
-              </div>
 
-              <div className="rounded-xl bg-white p-6 shadow-sm">
-                <p className="text-sm text-slate-500">Total Bookings</p>
-                <p className="mt-2 text-3xl font-black">
-                  {bookings.length}
-                </p>
-              </div>
-
-              <div className="rounded-xl bg-white p-6 shadow-sm">
-                <p className="text-sm text-slate-500">Active Bookings</p>
-                <p className="mt-2 text-3xl font-black">
-                  {activeBookings}
-                </p>
-              </div>
-            </div>
-
-            {/* CUSTOMER ORDERS */}
-            <section className="mt-10 rounded-2xl bg-white p-6 shadow-sm">
+            {activeSection === "orders" && (
+            <section className="mt-8 rounded-[1.75rem] border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-7">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-2xl font-bold text-slate-900">
@@ -708,9 +1216,10 @@ function StaffDashboard({ currentUser }) {
                   </p>
                 </div>
 
-                <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-bold">
-                  {orders.length} orders
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-bold">{orders.length} active orders</span>
+                  
+                </div>
               </div>
 
               {orders.length === 0 ? (
@@ -750,10 +1259,22 @@ function StaffDashboard({ currentUser }) {
                             <p className="mt-1 text-sm text-slate-500">
                               Placed: {formatDate(order.created_at)}
                             </p>
+                            <p className="mt-1 text-sm text-slate-500">
+                              {order.sales_channel === "pos" ? "In-store Sale" : "Online Order"} · {order.fulfillment_type === "delivery" ? "Delivery" : "Store Pickup"}
+                            </p>
+                            {order.fulfillment_type === "delivery" && (
+                              <div className="mt-2 text-sm text-slate-600">
+                                <p>{order.shipping_name || order.users?.full_name}</p>
+                                <p>{order.shipping_phone}</p>
+                                <p>{order.shipping_address}, {order.shipping_city}</p>
+                              </div>
+                            )}
                           </div>
 
                           <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-bold capitalize">
-                            {order.status.replaceAll("_", " ")}
+                            {order.status === "ready"
+                              ? order.fulfillment_type === "delivery" ? "Out for Delivery" : "Ready for Pickup"
+                              : order.status.replaceAll("_", " ")}
                           </span>
                         </div>
 
@@ -767,13 +1288,16 @@ function StaffDashboard({ currentUser }) {
                               {order.order_items.map((item) => (
                                 <div
                                   key={item.id}
-                                  className="flex justify-between gap-3 text-sm"
+                                  className="flex items-center justify-between gap-3 rounded-xl bg-white p-2.5 text-sm"
                                 >
-                                  <span className="text-slate-700">
-                                    {item.product_name} × {item.quantity}
+                                  <span className="flex min-w-0 items-center gap-3 text-slate-700">
+                                    <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100">
+                                      {item.products?.image_url ? <img src={item.products.image_url} alt={item.product_name} className="h-full w-full object-contain" /> : <span>🚲</span>}
+                                    </span>
+                                    <span className="min-w-0"><span className="block break-words font-semibold">{item.product_name}</span><span className="text-xs text-slate-500">Quantity: {item.quantity}</span></span>
                                   </span>
 
-                                  <span className="font-semibold">
+                                  <span className="shrink-0 font-semibold">
                                     {formatMoney(
                                       Number(item.unit_price_centavos) *
                                         Number(item.quantity)
@@ -796,11 +1320,30 @@ function StaffDashboard({ currentUser }) {
                           </div>
                         </div>
 
-                        <div className="mt-4">
-                          <p className="mb-3 text-sm font-bold text-slate-700">
-                            Staff Actions
-                          </p>
+                        <div className="mt-4 text-sm text-slate-500">
+                          Payment: <span className="font-semibold capitalize text-slate-700">{order.payments?.[0]?.status || "Not started"}</span>
+                          {order.payments?.some((payment) => payment.refund_status === "pending") && (
+                            <span className="ml-2 font-bold text-amber-700">Refund pending</span>
+                          )}
+                          {order.payments?.some((payment) => payment.refund_status === "refunded") && (
+                            <span className="ml-2 font-bold text-green-700">Refund completed</span>
+                          )}
+                        </div>
 
+                        <div className="mt-4">
+                          <p className="mb-3 text-sm font-bold text-slate-700">Order Actions</p>
+
+                          {currentUser.role === "admin" && order.status === "cancelled" && order.payments?.filter((payment) => payment.provider === "maya" && payment.status === "paid" && payment.refund_status === "pending").map((payment) => (
+                            <button
+                              key={payment.id}
+                              onClick={() => markOrderRefundCompleted(payment.id, order.id)}
+                              disabled={isUpdating}
+                              className="mb-3 rounded-lg bg-amber-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-50"
+                            >
+                              {isUpdating ? "Updating..." : "Mark Maya Refund Completed"}
+                            </button>
+                          ))}
+                          <button type="button" onClick={() => deleteOrder(order)} disabled={isUpdating} className="mb-3 rounded-lg border border-red-200 px-5 py-3 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">Delete Order</button>
                           {actions.length > 0 ? (
                             <div className="flex flex-wrap gap-3">
                               {actions.map((action) => (
@@ -835,22 +1378,26 @@ function StaffDashboard({ currentUser }) {
                 </div>
               )}
             </section>
+            )}
 
-            {/* REPAIR BOOKINGS */}
-            <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
+
+
+            {activeSection === "repairs" && (
+            <section className="mt-8 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-2xl font-bold text-slate-900">
-                    Repair Bookings
+                    {isMechanic ? "Repair Queue" : "Repair Bookings"}
                   </h2>
                   <p className="mt-1 text-sm text-slate-500">
-                    Review customer repair appointments and manage bookings.
+                    {isMechanic ? "Inspect bike issues and update repair progress. Front-desk staff handle booking confirmation and payment." : "Review customer repair appointments and manage bookings."}
                   </p>
                 </div>
 
-                <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-bold">
-                  {bookings.length} bookings
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-bold">{bookings.length} active bookings</span>
+                  
+                </div>
               </div>
 
               {bookings.length === 0 ? (
@@ -865,133 +1412,112 @@ function StaffDashboard({ currentUser }) {
               ) : (
                 <div className="mt-6 space-y-5">
                   {bookings.map((booking) => {
-                    const isHeld = booking.status === "held";
-                    const isConfirmed = booking.status === "confirmed";
-
-                    const holdExpired =
-                      isHeld &&
-                      (!booking.held_until ||
-                        new Date(booking.held_until).getTime() <= Date.now());
-
-                    const canConfirm = isHeld && !holdExpired;
-                    const canCancel = isHeld || isConfirmed;
                     const isUpdating = updating === booking.id;
+                    const canCancel = ["pending", "confirmed"].includes(booking.status);
+
+                    async function requestReadyForPickup() {
+                      const amount = window.prompt("Enter the final repair cost in PHP:", "0");
+                      if (amount === null) return;
+                      const numericAmount = Number(amount);
+                      if (!Number.isFinite(numericAmount) || numericAmount < 0) {
+                        window.alert("Please enter a valid repair cost.");
+                        return;
+                      }
+                      await updateBookingStatus(
+                        booking.id,
+                        "ready_for_pickup",
+                        Math.round(numericAmount * 100)
+                      );
+                    }
 
                     return (
-                      <div
-                        key={booking.id}
-                        className="rounded-xl border border-slate-200 p-5"
-                      >
+                      <div key={booking.id} className="rounded-xl border border-slate-200 p-5">
                         <div className="flex flex-wrap items-start justify-between gap-4">
                           <div>
                             <p className="text-lg font-bold">
-                              {booking.service_slots?.service_types?.name ||
-                                "Repair Service"}
+                              {booking.service_slots?.service_types?.name || "Repair Service"}
                             </p>
-
                             <p className="mt-1 font-semibold text-slate-800">
                               {booking.users?.full_name || "Customer"}
                             </p>
-
                             <p className="text-sm text-slate-500">
                               {booking.users?.email || "No email available"}
                             </p>
                           </div>
-
                           <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-bold capitalize">
-                            {holdExpired
-                              ? "Hold expired"
-                              : booking.status}
+                            {String(booking.status).replaceAll("_", " ")}
                           </span>
                         </div>
 
                         <div className="mt-4 grid gap-3 rounded-lg bg-slate-50 p-4 sm:grid-cols-2">
                           <div>
-                            <p className="text-xs font-semibold uppercase text-slate-500">
-                              Appointment
-                            </p>
-                            <p className="mt-1 font-semibold">
-                              {formatDate(
-                                booking.service_slots?.starts_at
-                              )}
-                            </p>
+                            <p className="text-xs font-semibold uppercase text-slate-500">Appointment</p>
+                            <p className="mt-1 font-semibold">{formatDate(booking.service_slots?.starts_at)}</p>
                           </div>
-
                           <div>
-                            <p className="text-xs font-semibold uppercase text-slate-500">
-                              Booking Created
-                            </p>
-                            <p className="mt-1 font-semibold">
-                              {formatDate(booking.created_at)}
-                            </p>
+                            <p className="text-xs font-semibold uppercase text-slate-500">Booking Created</p>
+                            <p className="mt-1 font-semibold">{formatDate(booking.created_at)}</p>
                           </div>
-
-                          {booking.bikes && (
-                            <div className="sm:col-span-2">
-                              <p className="text-xs font-semibold uppercase text-slate-500">
-                                Customer Bike
-                              </p>
-                              <p className="mt-1 font-semibold">
-                                {booking.bikes.nickname || "Customer Bike"}
-                                {booking.bikes.wheel_size
-                                  ? ` • ${booking.bikes.wheel_size}`
-                                  : ""}
-                                {booking.bikes.frame_size
-                                  ? ` • ${booking.bikes.frame_size}`
-                                  : ""}
-                              </p>
+                          <div>
+                            <p className="text-xs font-semibold uppercase text-slate-500">Customer Bike</p>
+                            <p className="mt-1 font-semibold">{booking.bike_description || booking.bikes?.nickname || "Not provided"}</p>
+                          </div>
+                          <div>
+                            <p className="text-xs font-semibold uppercase text-slate-500">Reported Problem</p>
+                            <p className="mt-1 font-semibold">{booking.problem_description || "Not provided"}</p>
+                          </div>
+                          {booking.final_cost_centavos !== null && booking.final_cost_centavos !== undefined && (
+                            <div>
+                              <p className="text-xs font-semibold uppercase text-slate-500">Final Repair Cost</p>
+                              <p className="mt-1 font-bold text-green-700">{formatMoney(booking.final_cost_centavos)}</p>
                             </div>
                           )}
+                          <div>
+                            <p className="text-xs font-semibold uppercase text-slate-500">Payment</p>
+                            <p className="mt-1 font-semibold capitalize">{booking.payment_status || "unpaid"} · Pay at shop</p>
+                          </div>
                         </div>
 
                         <div className="mt-4">
-                          <p className="mb-3 text-sm font-bold text-slate-700">
-                            Staff Actions
-                          </p>
-
-                          {canConfirm || canCancel ? (
-                            <div className="flex flex-wrap gap-3">
-                              {canConfirm && (
-                                <button
-                                  onClick={() =>
-                                    updateBookingStatus(
-                                      booking.id,
-                                      "confirmed"
-                                    )
-                                  }
-                                  disabled={isUpdating}
-                                  className="rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50"
-                                >
-                                  {isUpdating
-                                    ? "Updating..."
-                                    : "Confirm Booking"}
-                                </button>
-                              )}
-
-                              {canCancel && (
-                                <button
-                                  onClick={() =>
-                                    updateBookingStatus(
-                                      booking.id,
-                                      "cancelled"
-                                    )
-                                  }
-                                  disabled={isUpdating}
-                                  className="rounded-lg bg-red-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-50"
-                                >
-                                  {isUpdating
-                                    ? "Updating..."
-                                    : "Cancel Booking"}
-                                </button>
-                              )}
-                            </div>
-                          ) : (
-                            <p className="text-sm text-slate-500">
-                              {holdExpired
-                                ? "This hold has expired. The customer needs to book another appointment."
-                                : "No further staff actions available."}
-                            </p>
-                          )}
+                          <p className="mb-3 text-sm font-bold text-slate-700">{isMechanic ? "Repair Actions" : "Booking Actions"}</p>
+                          <div className="flex flex-wrap gap-3">
+                            {!isMechanic && booking.status === "pending" && (
+                              <button onClick={() => updateBookingStatus(booking.id, "confirmed")} disabled={isUpdating} className="rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
+                                {isUpdating ? "Updating..." : "Confirm Booking"}
+                              </button>
+                            )}
+                            {isMechanic && booking.status === "confirmed" && (
+                              <button onClick={() => updateBookingStatus(booking.id, "in_repair")} disabled={isUpdating} className="rounded-lg bg-blue-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
+                                {isUpdating ? "Updating..." : "Start Repair"}
+                              </button>
+                            )}
+                            {isMechanic && booking.status === "in_repair" && (
+                              <button onClick={requestReadyForPickup} disabled={isUpdating} className="rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
+                                {isUpdating ? "Updating..." : "Mark Ready & Set Cost"}
+                              </button>
+                            )}
+                            {!isMechanic && booking.status === "ready_for_pickup" && booking.payment_status !== "paid" && (
+                              <button onClick={() => markRepairPaymentReceived(booking.id)} disabled={isUpdating} className="rounded-lg bg-amber-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
+                                {isUpdating ? "Updating..." : "Record Payment Received"}
+                              </button>
+                            )}
+                            {!isMechanic && booking.status === "ready_for_pickup" && booking.payment_status === "paid" && (
+                              <button onClick={() => updateBookingStatus(booking.id, "completed")} disabled={isUpdating} className="rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
+                                {isUpdating ? "Updating..." : "Complete Repair"}
+                              </button>
+                            )}
+{!isMechanic && <button type="button" onClick={() => deleteBooking(booking)} disabled={isUpdating} className="rounded-lg border border-red-200 px-5 py-3 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">Delete Booking</button>}
+                            {!isMechanic && canCancel && (
+                              <button onClick={() => updateBookingStatus(booking.id, "cancelled")} disabled={isUpdating} className="rounded-lg bg-red-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
+                                {isUpdating ? "Updating..." : "Cancel Booking"}
+                              </button>
+                            )}
+                            {isMechanic && booking.status === "pending" && <p className="text-sm text-amber-700">Waiting for front-desk staff to confirm this appointment.</p>}
+                            {isMechanic && booking.status === "ready_for_pickup" && <p className="text-sm text-emerald-700">Repair is ready. Front-desk staff will handle payment and customer collection.</p>}
+                            {!isMechanic && !["pending", "confirmed", "in_repair", "ready_for_pickup"].includes(booking.status) && (
+                              <p className="text-sm text-slate-500">No further staff actions available.</p>
+                            )}
+                          </div>
                         </div>
                       </div>
                     );
@@ -999,9 +1525,12 @@ function StaffDashboard({ currentUser }) {
                 </div>
               )}
             </section>
+            )}
 
-            {/* INVENTORY */}
-            <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
+
+
+            {activeSection === "inventory" && (
+            <section className="mt-8 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
               <h2 className="text-2xl font-bold text-slate-900">
                 Inventory
               </h2>
@@ -1010,12 +1539,139 @@ function StaffDashboard({ currentUser }) {
                 View stock levels. Stock adjustments are reserved for Admin.
               </p>
 
+              {currentUser.role === "admin" && (
+                <div className="mt-6 space-y-6">
+                  <div className="grid gap-6 lg:grid-cols-2">
+                    <form onSubmit={createAdminProduct} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                      <div className="border-b border-slate-100 bg-slate-50 px-5 py-4 sm:px-6">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-100 text-green-700">＋</div>
+                          <div>
+                            <h3 className="text-lg font-black text-slate-900">Add a new product</h3>
+                            <p className="text-xs text-slate-500">Create a listing and publish it to your customer shop</p>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="grid gap-5 p-5 sm:p-6">
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <label className="text-sm font-semibold text-slate-700 sm:col-span-2">Product name
+                            <input value={newProduct.name} onChange={(event) => setNewProduct((current) => ({ ...current, name: event.target.value }))} required maxLength={160} placeholder="e.g. Trailblazer Mountain Bike 29" className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none transition focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+                          </label>
+                          <label className="text-sm font-semibold text-slate-700">SKU / Item code
+                            <input value={newProduct.sku} onChange={(event) => setNewProduct((current) => ({ ...current, sku: event.target.value }))} required maxLength={80} placeholder="e.g. BIKE-MTB-001" className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+                          </label>
+                          <label className="text-sm font-semibold text-slate-700">Product type
+                            <select value={newProduct.kind} onChange={(event) => setNewProduct((current) => ({ ...current, kind: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100">
+                              <option value="bike">Bicycle</option><option value="part">Bike part</option><option value="accessory">Accessory</option>
+                            </select>
+                          </label>
+                          <label className="text-sm font-semibold text-slate-700">Category
+                            <select value={newProduct.category_id} onChange={(event) => setNewProduct((current) => ({ ...current, category_id: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100">
+                              <option value="">Choose a category</option>
+                              {adminCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                            </select>
+                          </label>
+                          <label className="text-sm font-semibold text-slate-700">Selling price (PHP)
+                            <input type="number" min="0" step="0.01" value={newProduct.price} onChange={(event) => setNewProduct((current) => ({ ...current, price: event.target.value }))} required placeholder="0.00" className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+                          </label>
+                          <label className="text-sm font-semibold text-slate-700">Starting stock
+                            <input type="number" min="0" step="1" value={newProduct.stock_qty} onChange={(event) => setNewProduct((current) => ({ ...current, stock_qty: event.target.value }))} required placeholder="0" className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+                          </label>
+                        </div>
+                        <div className="space-y-3">
+                          <label className="block text-sm font-semibold text-slate-700">Product image URL <span className="font-normal text-slate-400">(optional)</span>
+                            <input type="url" value={newProduct.image_url} onChange={(event) => { setNewProduct((current) => ({ ...current, image_url: event.target.value })); setProductImageFile(null); setProductImagePreview(""); }} placeholder="https://example.com/product-image.jpg" className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+                          </label>
+                          <label className="block text-sm font-semibold text-slate-700">Or choose a picture from your device <span className="font-normal text-slate-400">(JPG, PNG, WEBP, GIF · up to 5 MB)</span>
+                            <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(event) => { const file = event.target.files?.[0] || null; if (file && file.size > 5 * 1024 * 1024) { window.alert("Choose an image that is 5 MB or smaller."); event.target.value = ""; return; } setProductImageFile(file); setProductImagePreview(file ? URL.createObjectURL(file) : ""); if (file) setNewProduct((current) => ({ ...current, image_url: "" })); }} className="mt-1.5 block w-full cursor-pointer rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-green-700 file:px-4 file:py-2 file:font-bold file:text-white hover:bg-slate-100" />
+                          </label>
+                          {(productImagePreview || newProduct.image_url.trim()) && (
+                            <div className="flex items-center gap-4 rounded-xl bg-slate-50 p-3">
+                              <img src={productImagePreview || newProduct.image_url} alt="Product preview" className="h-20 w-20 rounded-lg bg-white object-contain" onError={(event) => { event.currentTarget.style.display = "none"; }} />
+                              <div className="min-w-0"><p className="text-xs font-semibold text-slate-700">Image preview</p><p className="truncate text-xs text-slate-500">{productImageFile?.name || "Image URL"}</p></div>
+                            </div>
+                          )}
+                        </div>
+                        <label className="text-sm font-semibold text-slate-700">Product description
+                          <textarea value={newProduct.description} onChange={(event) => setNewProduct((current) => ({ ...current, description: event.target.value }))} rows={3} maxLength={5000} placeholder="Describe the product, key features, size, compatibility, or materials..." className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+                        </label>
+                        <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                          <p className="text-xs leading-relaxed text-slate-500">Products are published to the Shop as soon as they are created.</p>
+                          <button type="submit" disabled={adminSaving} className="rounded-xl bg-green-700 px-6 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50">{adminSaving ? "Publishing..." : "Create & Publish Product"}</button>
+                        </div>
+                      </div>
+                    </form>
+
+                    <div className="space-y-6">
+                      <form onSubmit={adjustAdminStock} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-700">＋</div>
+                          <div>
+                            <h3 className="text-lg font-black text-slate-900">Restock a product</h3>
+                            <p className="text-xs text-slate-500">Add units to the current stock count</p>
+                          </div>
+                        </div>
+                        <label className="mt-5 block text-sm font-semibold text-slate-700">Choose product
+                          <select value={stockProductId} onChange={(event) => setStockProductId(event.target.value)} required className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100">
+                            <option value="">Select a product</option>
+                            {inventory.map((product) => <option key={product.id} value={product.id}>{product.name} · {product.stock_qty} currently in stock</option>)}
+                          </select>
+                        </label>
+                        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                          <div className="rounded-xl bg-slate-50 p-4">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Current stock</p>
+                            <p className="mt-1 text-2xl font-black text-slate-900">{inventory.find((product) => product.id === stockProductId)?.stock_qty ?? "—"}</p>
+                          </div>
+                          <label className="text-sm font-semibold text-slate-700">Units to add
+                            <input type="number" min="1" step="1" value={stockNewQty} onChange={(event) => setStockNewQty(event.target.value)} required placeholder="e.g. 10" className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100" />
+                          </label>
+                        </div>
+                        <p className="mt-3 text-xs text-slate-500">Stock will increase by the quantity you enter. No adjustment note is needed.</p>
+                        <button type="submit" disabled={adminSaving || !stockProductId || !stockNewQty} className="mt-5 w-full rounded-xl bg-blue-700 px-5 py-3.5 text-sm font-bold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">{adminSaving ? "Updating stock..." : "Add Stock"}</button>
+                      </form>
+
+                      <form onSubmit={createAdminCategory} className="rounded-xl border border-slate-200 p-5">
+                        <h3 className="text-lg font-black">Add Category</h3>
+                        <div className="mt-4 flex gap-2">
+                          <input value={newCategoryName} onChange={(event) => setNewCategoryName(event.target.value)} required minLength={2} maxLength={80} placeholder="New category name" className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm" />
+                          <button type="submit" disabled={adminSaving} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Add</button>
+                        </div>
+                      </form>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {inventory.length === 0 ? (
                 <p className="py-6 text-slate-500">
                   No inventory found.
                 </p>
               ) : (
-                <div className="mt-5 overflow-x-auto">
+                <>
+                <div className="mt-5 space-y-3 md:hidden">
+                  {inventory.map((product) => (
+                    <article key={product.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                      <div className="flex gap-3">
+                        <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-50">
+                          {product.image_url ? <img src={product.image_url} alt={product.name} className="h-full w-full object-contain" /> : <span className="text-3xl">🚲</span>}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="break-words font-bold text-slate-900">{product.name}</h3>
+                          <p className="mt-1 text-xs text-slate-500">SKU: {product.sku || "—"}</p>
+                          <p className="mt-2 text-sm font-bold text-slate-800">{product.stock_qty} in stock</p>
+                          <span className={`mt-1 inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${!product.is_active ? "bg-slate-100 text-slate-600" : product.stock_qty === 0 ? "bg-red-50 text-red-700" : product.stock_qty <= 5 ? "bg-amber-50 text-amber-700" : "bg-green-50 text-green-700"}`}>
+                            {!product.is_active ? "Inactive" : product.stock_qty === 0 ? "Out of stock" : product.stock_qty <= 5 ? "Low stock" : "Available"}
+                          </span>
+                        </div>
+                      </div>
+                      {currentUser.role === "admin" && <div className="mt-3 flex gap-4 border-t border-slate-100 pt-3">
+                        <button onClick={() => editAdminProduct(product)} disabled={adminSaving} className="text-sm font-bold text-blue-700 disabled:opacity-50">Edit</button>
+                        <button onClick={() => deleteAdminProduct(product)} disabled={adminSaving} className="text-sm font-bold text-red-600 disabled:opacity-50">Delete</button>
+                      </div>}
+                    </article>
+                  ))}
+                </div>
+                <div className="mt-5 hidden overflow-x-auto md:block">
                   <table className="w-full text-left">
                     <thead>
                       <tr className="border-b text-sm text-slate-500">
@@ -1023,14 +1679,20 @@ function StaffDashboard({ currentUser }) {
                         <th className="p-3">SKU</th>
                         <th className="p-3">Stock</th>
                         <th className="p-3">Status</th>
+                        {currentUser.role === "admin" && <th className="p-3">Action</th>}
                       </tr>
                     </thead>
 
                     <tbody>
                       {inventory.map((product) => (
                         <tr key={product.id} className="border-b">
-                          <td className="p-3 font-semibold">
-                            {product.name}
+                          <td className="p-3">
+                            <div className="flex min-w-52 items-center gap-3">
+                              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-50">
+                                {product.image_url ? <img src={product.image_url} alt={product.name} className="h-full w-full object-contain" /> : <span>🚲</span>}
+                              </div>
+                              <span className="font-semibold">{product.name}</span>
+                            </div>
                           </td>
 
                           <td className="p-3">
@@ -1042,19 +1704,68 @@ function StaffDashboard({ currentUser }) {
                           </td>
 
                           <td className="p-3">
-                            {product.stock_qty === 0
-                              ? "Out of stock"
-                              : product.stock_qty <= 5
-                                ? "Low stock"
-                                : "Available"}
+                            <span className={`inline-flex rounded-full px-3 py-1.5 text-xs font-bold ${!product.is_active ? "bg-slate-100 text-slate-600" : Number(product.stock_qty) <= 0 ? "bg-red-100 text-red-700" : Number(product.stock_qty) <= 5 ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800"}`}>
+                              {!product.is_active
+                                ? "Inactive"
+                                : Number(product.stock_qty) <= 0
+                                  ? "Out of stock"
+                                  : Number(product.stock_qty) <= 5
+                                    ? "Low stock"
+                                    : "Available"}
+                            </span>
                           </td>
+                          {currentUser.role === "admin" && (
+                            <td className="p-3">
+                              <div className="flex gap-3">
+                                <button onClick={() => editAdminProduct(product)} disabled={adminSaving} className="text-sm font-bold text-blue-700 hover:underline disabled:opacity-50">Edit</button>
+<button onClick={() => deleteAdminProduct(product)} disabled={adminSaving} className="text-sm font-bold text-red-600 hover:underline disabled:opacity-50">Delete</button>
+                              </div>
+                            </td>
+                          )}
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
+                </>
               )}
             </section>
+            )}
+
+
+            {activeSection === "staff" && currentUser.role === "admin" && (
+              <section className="mt-8 space-y-6">
+                <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+                  <h2 className="text-2xl font-bold text-slate-900">Staff Management</h2>
+                  <p className="mt-1 text-sm text-slate-500">Create employee and mechanic accounts and manage existing staff roles.</p>
+                  <form onSubmit={createStaffAccount} className="mt-6 grid gap-3 md:grid-cols-2">
+                    <input value={newStaff.full_name} onChange={(event) => setNewStaff((value) => ({ ...value, full_name: event.target.value }))} required minLength={2} maxLength={120} placeholder="Full name" className="rounded-lg border px-3 py-3 text-sm" />
+                    <input type="email" value={newStaff.email} onChange={(event) => setNewStaff((value) => ({ ...value, email: event.target.value }))} required maxLength={254} placeholder="Email address" className="rounded-lg border px-3 py-3 text-sm" />
+                    <input type="password" value={newStaff.password} onChange={(event) => setNewStaff((value) => ({ ...value, password: event.target.value }))} required minLength={8} maxLength={72} placeholder="Temporary password (8+ characters)" className="rounded-lg border px-3 py-3 text-sm" />
+                    <select value={newStaff.role} onChange={(event) => setNewStaff((value) => ({ ...value, role: event.target.value }))} className="rounded-lg border bg-white px-3 py-3 text-sm"><option value="employee">Employee</option><option value="mechanic">Mechanic</option></select>
+                    <button type="submit" disabled={adminSaving} className="rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50 md:col-span-2">{adminSaving ? "Creating..." : "Create Staff Account"}</button>
+                  </form>
+                </div>
+                <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+                  <div className="flex items-center justify-between gap-3"><h3 className="text-xl font-bold">Existing Staff</h3><span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-bold">{staff.length} accounts</span></div>
+                  {staff.length === 0 ? <p className="py-8 text-center text-slate-500">No staff accounts found.</p> : <div className="mt-4 overflow-x-auto"><table className="w-full text-left"><thead><tr className="border-b text-sm text-slate-500"><th className="p-3">Name</th><th className="p-3">Email</th><th className="p-3">Role</th><th className="p-3">Created</th></tr></thead><tbody>{staff.map((member) => <tr key={member.id} className="border-b last:border-0"><td className="p-3 font-semibold">{member.full_name || "—"}</td><td className="p-3 text-slate-600">{member.email}</td><td className="p-3">{member.role === "admin" ? <span className="font-bold text-green-700">Admin</span> : <select aria-label={"Role for " + member.email} value={member.role} disabled={updating === member.id} onChange={(event) => updateStaffRole(member.id, event.target.value)} className="rounded-lg border bg-white px-2 py-2 text-sm"><option value="employee">Employee</option><option value="mechanic">Mechanic</option><option value="customer">Customer</option></select>}</td><td className="p-3 text-sm text-slate-500">{formatDate(member.created_at)}</td></tr>)}</tbody></table></div>}
+                </div>
+              </section>
+            )}
+
+            {activeSection === "customers" && (
+              <section className="mt-8 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div><h2 className="text-2xl font-bold text-slate-900">Customers</h2><p className="mt-1 text-sm text-slate-500">Customer accounts and contact information.</p></div>
+                  <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-bold">{customers.length} customers</span>
+                </div>
+                {customers.length === 0 ? <p className="py-10 text-center text-slate-500">No customers found.</p> : (
+                  <div className="mt-6 overflow-x-auto"><table className="w-full text-left"><thead><tr className="border-b text-sm text-slate-500"><th className="p-3">Name</th><th className="p-3">Email</th><th className="p-3">Phone</th></tr></thead><tbody>
+                    {customers.map((customer) => <tr key={customer.id} className="border-b last:border-0"><td className="p-3 font-semibold">{customer.full_name || customer.name || "—"}</td><td className="p-3 text-slate-600">{customer.email || "—"}</td><td className="p-3 text-slate-600">{customer.phone || customer.phone_number || "—"}</td></tr>)}
+                  </tbody></table></div>
+                )}
+              </section>
+            )}
           </>
         )}
       </div>
@@ -1352,6 +2063,12 @@ const navLinks = [
   { name: "Home", path: "/" },
   { name: "Shop", path: "/shop" },
   { name: "Services", path: "/services" },
+  ...(currentUser?.role === "customer"
+    ? [
+        { name: "My Orders", path: "/my-orders" },
+        { name: "My Repairs", path: "/my-repairs" },
+      ]
+    : []),
   ...(currentUser &&
   ["admin", "employee", "mechanic"].includes(currentUser.role)
     ? [{ name: "Dashboard", path: "/dashboard" }]
@@ -1360,18 +2077,18 @@ const navLinks = [
 
   return (
     <>
-      <div className="bg-green-700 px-4 py-2 text-center text-sm text-white">
+      <div className="bg-[#14231f] px-4 py-2 text-center text-[11px] font-semibold tracking-wide text-emerald-100 sm:text-xs">
         Your next ride starts here. Discover your perfect bike!
       </div>
 
-      <header className="sticky top-0 z-50 border-b border-slate-100 bg-white">
+      <header className="sticky top-0 z-50 border-b border-slate-200/70 bg-white/95 shadow-[0_2px_14px_rgba(15,23,42,0.035)] backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 lg:px-8">
           <Link to="/" className="flex items-center gap-2">
-            <div className="rounded-xl bg-green-700 p-2 text-white">
+            <div className="rounded-xl bg-[#14231f] p-2.5 text-white shadow-lg shadow-emerald-950/15">
               <Bike size={25} />
             </div>
             <div>
-              <span className="text-xl font-black tracking-tight">
+              <span className="text-xl font-black tracking-tight text-slate-950">
                 BIKE<span className="text-green-700">SHOP</span>
               </span>
               <p className="text-[10px] font-medium tracking-[3px] text-slate-400">
@@ -1380,7 +2097,7 @@ const navLinks = [
             </div>
           </Link>
 
-          <nav className="hidden items-center gap-8 text-sm font-semibold md:flex">
+          <nav className="hidden items-center gap-8 text-[13px] font-bold text-slate-600 md:flex">
             {navLinks.map((link) => (
               <Link
                 key={link.path}
@@ -1393,7 +2110,7 @@ const navLinks = [
           </nav>
 
           <div className="flex items-center gap-3">
-            {currentUser && (
+            {currentUser?.role === "customer" && (
               <Link
                 to="/cart"
                 className="relative rounded-full border border-slate-200 p-2.5 transition hover:bg-slate-50"
@@ -1453,14 +2170,16 @@ const navLinks = [
 
             {currentUser ? (
               <>
-                <Link
-                  to="/cart"
-                  onClick={() => setMobileMenu(false)}
-                  className="flex items-center gap-2 text-slate-700"
-                >
-                  <ShoppingBag size={18} />
-                  Shopping Cart ({cartCount})
-                </Link>
+                {currentUser.role === "customer" && (
+                  <Link
+                    to="/cart"
+                    onClick={() => setMobileMenu(false)}
+                    className="flex items-center gap-2 text-slate-700"
+                  >
+                    <ShoppingBag size={18} />
+                    Shopping Cart ({cartCount})
+                  </Link>
+                )}
 
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-slate-700">
@@ -1501,8 +2220,8 @@ const navLinks = [
 function HomePage({ categories, products }) {
   return (
     <main>
-      <section className="overflow-hidden bg-slate-950 text-white">
-        <div className="mx-auto grid max-w-7xl items-center gap-10 px-6 py-20 md:grid-cols-2 md:py-28 lg:px-8">
+      <section className="relative isolate overflow-hidden bg-[#101b1a] text-white">
+        <div className="mx-auto grid max-w-7xl items-center gap-10 px-6 py-16 md:grid-cols-[1fr_0.95fr] md:py-24 lg:px-8">
           <div>
             <span className="inline-block rounded-full border border-green-500/40 bg-green-500/10 px-4 py-2 text-xs font-bold uppercase tracking-widest text-green-400">
               Built for every adventure
@@ -1550,20 +2269,18 @@ function HomePage({ categories, products }) {
             </div>
           </div>
 
-          <div className="flex min-h-72 items-center justify-center rounded-3xl border border-white/10 bg-gradient-to-br from-green-900 to-slate-900 p-8">
-            <div className="text-center">
-              <div className="text-[150px] leading-none md:text-[200px]">
-                🚵
-              </div>
-              <p className="mt-5 text-sm font-bold tracking-[4px] text-green-400">
-                RIDE BEYOND LIMITS
-              </p>
+          <div className="relative min-h-[320px] overflow-hidden rounded-[2rem] border border-white/10 bg-slate-900 shadow-2xl shadow-black/30 md:min-h-[440px]">
+            <img src="https://images.unsplash.com/photo-1485965120184-e220f721d03e?w=1400&auto=format&fit=crop&q=90" alt="" className="absolute inset-0 h-full w-full object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/10 to-slate-950/10" />
+            <div className="absolute bottom-0 left-0 p-7 sm:p-9">
+              <span className="rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-white backdrop-blur">Built for the ride</span>
+              <p className="mt-4 max-w-sm text-2xl font-black leading-tight text-white sm:text-3xl">Gear up. Get out. Go further.</p>
             </div>
           </div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-7xl px-6 py-20 lg:px-8">
+      <section className="mx-auto max-w-7xl px-6 py-16 lg:px-8 lg:py-20">
         <div className="mb-10 flex items-end justify-between">
           <div>
             <p className="text-sm font-bold uppercase tracking-widest text-green-700">
@@ -1581,21 +2298,26 @@ function HomePage({ categories, products }) {
 </Link>
         </div>
 
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
           {categories.map((category) => (
             <Link
               key={category.id}
               to={`/shop?category=${encodeURIComponent(category.name)}`}
-              className="group rounded-2xl border border-slate-200 p-6 transition hover:-translate-y-1 hover:border-green-600 hover:shadow-lg"
+              className="group overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-1 hover:border-green-600 hover:shadow-lg"
             >
-              <span className="text-5xl">
-                {categoryIcons[category.name] || "🚲"}
-              </span>
-              <div className="mt-5 flex items-center justify-between">
+              <div className="h-36 overflow-hidden bg-slate-100 sm:h-44">
+                <img
+                  src={getCategoryImage(category, products)}
+                  alt={category.name}
+                  loading="lazy"
+                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2 p-4 sm:p-5">
                 <span className="font-bold">{category.name}</span>
                 <ChevronRight
                   size={18}
-                  className="text-slate-400 group-hover:text-green-700"
+                  className="shrink-0 text-slate-400 group-hover:text-green-700"
                 />
               </div>
             </Link>
@@ -1603,7 +2325,7 @@ function HomePage({ categories, products }) {
         </div>
       </section>
 
-      <section className="bg-slate-50 py-20">
+      <section className="border-y border-slate-100 bg-[#f5f7f6] py-16 lg:py-20">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
           <div className="flex items-end justify-between">
             <div>
@@ -1625,9 +2347,9 @@ function HomePage({ categories, products }) {
             </Link>
           </div>
 
-          <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {products.slice(0, 4).map((product) => (
-              <ProductCard key={product.id} product={product} />
+              <ProductCard key={product.id} product={product} showCartAction={false} />
             ))}
           </div>
         </div>
@@ -1638,13 +2360,9 @@ function HomePage({ categories, products }) {
 
 function ShopPage({ products, categories, addToCart, currentUser }) {
   const [search, setSearch] = useState("");
-  const [activeCategory, setActiveCategory] = useState("All");
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const category = params.get("category");
-    if (category) setActiveCategory(category);
-  }, []);
+  const [activeCategory, setActiveCategory] = useState(
+    () => new URLSearchParams(window.location.search).get("category") || "All"
+  );
 
   const filteredProducts = products.filter((product) => {
     const matchesSearch = product.name
@@ -1732,43 +2450,7 @@ function ShopPage({ products, categories, addToCart, currentUser }) {
   );
 }
 
-function CategoriesPage({ categories }) {
-  return (
-    <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-16 lg:px-8">
-      <p className="text-sm font-bold uppercase tracking-widest text-green-700">
-        Find what you need
-      </p>
-      <h1 className="mt-2 text-4xl font-black">Product Categories</h1>
-      <p className="mt-3 text-slate-500">
-        Browse our products by category.
-      </p>
-
-      <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {categories.map((category) => (
-          <Link
-            key={category.id}
-            to={`/shop?category=${encodeURIComponent(category.name)}`}
-            className="group rounded-2xl border border-slate-200 p-8 transition hover:-translate-y-1 hover:border-green-600 hover:shadow-lg"
-          >
-            <span className="text-6xl">
-              {categoryIcons[category.name] || "🚲"}
-            </span>
-            <div className="mt-6 flex items-center justify-between">
-              <h2 className="text-xl font-bold">{category.name}</h2>
-              <ChevronRight className="text-slate-400 group-hover:text-green-700" />
-            </div>
-            <p className="mt-2 text-sm text-slate-500">
-              Explore {category.name.toLowerCase()} products.
-            </p>
-          </Link>
-        ))}
-      </div>
-    </main>
-  );
-}
-
-
-function ProductCard({ product, addToCart, currentUser }) {
+function ProductCard({ product, addToCart, currentUser, showCartAction = true }) {
   return (
     <article className="group overflow-hidden rounded-2xl border border-slate-200 bg-white transition-all duration-300 hover:-translate-y-1 hover:border-green-200 hover:shadow-xl">
       <Link
@@ -1819,25 +2501,25 @@ function ProductCard({ product, addToCart, currentUser }) {
             </span>
           </div>
 
-          {currentUser ? (
-  <button
-    disabled={product.stock_qty <= 0}
-    onClick={() => addToCart?.(product)}
-    className="flex items-center gap-2 rounded-full bg-slate-900 px-4 py-3 text-sm font-bold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-slate-300"
-    aria-label={`Add ${product.name} to cart`}
-  >
-    <ShoppingBag size={17} />
-    <span>Add</span>
-  </button>
-) : (
-  <Link
-    to="/login"
-    className="flex items-center gap-2 rounded-full border border-green-700 bg-green-50 px-4 py-3 text-sm font-bold text-green-700 transition hover:bg-green-700 hover:text-white"
-  >
-    <ShoppingBag size={17} />
-    <span>Log in to add</span>
-  </Link>
-)}
+          {showCartAction && currentUser?.role === "customer" ? (
+            <button
+              disabled={product.stock_qty <= 0}
+              onClick={() => addToCart?.(product)}
+              className="flex items-center gap-2 rounded-full bg-slate-900 px-4 py-3 text-sm font-bold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+              aria-label={`Add ${product.name} to cart`}
+            >
+              <ShoppingBag size={17} />
+              <span>Add</span>
+            </button>
+          ) : showCartAction && !currentUser ? (
+            <Link
+              to="/login"
+              className="flex items-center gap-2 rounded-full border border-green-700 bg-green-50 px-4 py-3 text-sm font-bold text-green-700 transition hover:bg-green-700 hover:text-white"
+            >
+              <ShoppingBag size={17} />
+              <span>Log in to add</span>
+            </Link>
+          ) : null}
         </div>
       </div>
     </article>
@@ -1845,7 +2527,7 @@ function ProductCard({ product, addToCart, currentUser }) {
 }
 
 
-function ProductPage({ products, addToCart }) {
+function ProductPage({ products, addToCart, currentUser }) {
   const { id } = useParams();
   const navigate = useNavigate();
 
@@ -1915,23 +2597,32 @@ function ProductPage({ products, addToCart }) {
             </p>
           </div>
 
-          <button
-            disabled={product.stock_qty <= 0}
-            onClick={() => addToCart(product)}
-            className="mt-8 flex w-full items-center justify-center gap-3 rounded-full bg-green-700 px-8 py-4 font-bold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-slate-300 md:w-auto"
-          >
-            <ShoppingBag size={20} />
-            Add to Cart
-          </button>
+          {currentUser?.role === "customer" ? (
+            <button
+              disabled={product.stock_qty <= 0}
+              onClick={() => addToCart(product)}
+              className="mt-8 flex w-full items-center justify-center gap-3 rounded-full bg-green-700 px-8 py-4 font-bold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-slate-300 md:w-auto"
+            >
+              <ShoppingBag size={20} />
+              Add to Cart
+            </button>
+          ) : currentUser ? (
+            <p className="mt-8 text-sm font-semibold text-slate-500">Shopping cart is available to customer accounts.</p>
+          ) : (
+            <Link to="/login" className="mt-8 inline-flex items-center gap-3 rounded-full bg-green-700 px-8 py-4 font-bold text-white hover:bg-green-800">
+              <ShoppingBag size={20} />
+              Sign in to Add to Cart
+            </Link>
+          )}
         </div>
       </div>
     </main>
   );
 }
 
-function CartPage({ cart, updateQuantity, removeFromCart }) {
+function CartPage({ cart, cartLoading, cartError, cartLocked, updateQuantity, removeFromCart }) {
   const subtotal = cart.reduce(
-    (total, item) => total + item.price_centavos * item.quantity,
+    (total, item) => total + Number(item.price_centavos || 0) * item.quantity,
     0
   );
 
@@ -1939,10 +2630,17 @@ function CartPage({ cart, updateQuantity, removeFromCart }) {
     <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-16 lg:px-8">
       <h1 className="text-4xl font-black">Your Shopping Cart</h1>
       <p className="mt-2 text-slate-500">
-        Review the products you've selected.
+        Your cart is saved to your customer account.
       </p>
 
-      {cart.length === 0 ? (
+      {cartLoading ? (
+        <div className="py-24 text-center text-slate-500">Loading your cart...</div>
+      ) : cartError ? (
+        <div className="mt-8 rounded-xl border border-red-200 bg-red-50 p-5 text-red-700">
+          {cartError}
+          <p className="mt-2 text-sm">Please refresh the page and try again.</p>
+        </div>
+      ) : cart.length === 0 ? (
         <div className="py-24 text-center">
           <ShoppingBag size={55} className="mx-auto text-slate-300" />
           <h2 className="mt-5 text-2xl font-bold">Your cart is empty</h2>
@@ -1959,18 +2657,25 @@ function CartPage({ cart, updateQuantity, removeFromCart }) {
       ) : (
         <div className="mt-10 grid gap-10 lg:grid-cols-3">
           <div className="space-y-4 lg:col-span-2">
+            {cartLocked && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                Your cart is temporarily locked because you have a pending Maya payment. Continue to checkout or wait for the payment to expire.
+              </div>
+            )}
             {cart.map((item) => (
               <div
-                key={item.id}
+                key={item.cart_item_id || item.id}
                 className="flex flex-wrap items-center gap-5 rounded-2xl border border-slate-200 p-5"
               >
-                <div className="h-24 w-24 overflow-hidden rounded-xl bg-slate-100">
-                  {item.image_url && (
+                <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-xl bg-slate-100">
+                  {item.image_url ? (
                     <img
                       src={item.image_url}
                       alt={item.name}
-                      className="h-full w-full object-cover"
+                      className="h-full w-full object-contain"
                     />
+                  ) : (
+                    <span className="text-4xl">🚲</span>
                   )}
                 </div>
 
@@ -1979,30 +2684,45 @@ function CartPage({ cart, updateQuantity, removeFromCart }) {
                   <p className="mt-1 text-sm text-green-700">
                     {formatPrice(item.price_centavos)}
                   </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {(item.available_stock_qty ?? item.stock_qty) > 0
+                      ? `${item.available_stock_qty ?? item.stock_qty} currently available`
+                      : "Currently unavailable"}
+                  </p>
                   <div className="mt-3 flex items-center gap-3">
                     <button
                       onClick={() => updateQuantity(item.id, -1)}
-                      className="rounded-lg border p-1.5"
+                      disabled={cartLocked}
+                      className="rounded-lg border p-1.5 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      aria-label={`Decrease ${item.name} quantity`}
                     >
                       <Minus size={15} />
                     </button>
-                    <span className="font-bold">{item.quantity}</span>
+                    <span className="min-w-5 text-center font-bold">{item.quantity}</span>
                     <button
                       onClick={() => updateQuantity(item.id, 1)}
-                      className="rounded-lg border p-1.5"
+                      disabled={cartLocked || item.quantity >= Number(item.available_stock_qty ?? item.stock_qty ?? 0)}
+                      className="rounded-lg border p-1.5 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      aria-label={`Increase ${item.name} quantity`}
                     >
                       <Plus size={15} />
                     </button>
                   </div>
                 </div>
 
-                <button
-                  onClick={() => removeFromCart(item.id)}
-                  className="rounded-lg p-2 text-red-600 hover:bg-red-50"
-                  aria-label="Remove item"
-                >
-                  <Trash2 size={19} />
-                </button>
+                <div className="flex items-center gap-3">
+                  <p className="font-bold">
+                    {formatPrice(Number(item.price_centavos || 0) * item.quantity)}
+                  </p>
+                  <button
+                    onClick={() => removeFromCart(item.id)}
+                    disabled={cartLocked}
+                    className="rounded-lg p-2 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+                    aria-label={`Remove ${item.name}`}
+                  >
+                    <Trash2 size={19} />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -2010,24 +2730,24 @@ function CartPage({ cart, updateQuantity, removeFromCart }) {
           <div className="h-fit rounded-2xl border border-slate-200 p-6">
             <h2 className="text-xl font-black">Order Summary</h2>
             <div className="mt-6 flex justify-between text-sm">
-              <span className="text-slate-500">Subtotal</span>
+              <span className="text-slate-500">Items ({cart.reduce((sum, item) => sum + item.quantity, 0)})</span>
               <span className="font-bold">{formatPrice(subtotal)}</span>
             </div>
             <div className="mt-4 flex justify-between border-t pt-4">
-              <span className="font-bold">Total</span>
+              <span className="font-bold">Subtotal</span>
               <span className="text-xl font-black text-green-700">
                 {formatPrice(subtotal)}
               </span>
             </div>
             <p className="mt-4 text-xs text-slate-400">
-              Checkout and payment integration will be connected next.
+              Delivery fees, if applicable, will be calculated during checkout.
             </p>
-            <button
-              disabled
-              className="mt-6 w-full cursor-not-allowed rounded-full bg-slate-300 px-6 py-4 font-bold text-white"
+            <Link
+              to="/checkout"
+              className="mt-6 block w-full rounded-full bg-green-700 px-6 py-4 text-center font-bold text-white transition hover:bg-green-800"
             >
-              Checkout (Coming Soon)
-            </button>
+              {cartLocked ? "Continue Payment" : "Proceed to Checkout"}
+            </Link>
           </div>
         </div>
       )}
@@ -2035,57 +2755,874 @@ function CartPage({ cart, updateQuantity, removeFromCart }) {
   );
 }
 
-function ServicesPage() {
-  const services = [
-    {
-      icon: <Wrench size={28} />,
-      title: "Bike Maintenance",
-      description:
-        "Professional repair and maintenance services for your bicycle.",
-    },
-    {
-      icon: <ShieldCheck size={28} />,
-      title: "Trusted Products",
-      description:
-        "Find the parts and accessories you need for your next ride.",
-    },
-    {
-      icon: <Truck size={28} />,
-      title: "Easy Pickup",
-      description:
-        "Convenient online ordering with store pickup options.",
-    },
-  ];
+function MyOrdersPage() {
+  const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [updatingOrder, setUpdatingOrder] = useState("");
+
+  async function loadOrders() {
+    try {
+      setLoading(true);
+      setError("");
+      const result = await apiRequest("/orders?limit=100");
+      setOrders(result.data || []);
+    } catch (err) {
+      setError(err.message || "Unable to load your orders.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    const requestId = window.setTimeout(() => {
+      loadOrders();
+    }, 0);
+    return () => window.clearTimeout(requestId);
+  }, []);
+
+  async function cancelOrder(order) {
+    if (!window.confirm("Are you sure you want to cancel this order?")) return;
+
+    try {
+      setUpdatingOrder(order.id);
+      await apiRequest(`/orders/${order.id}/cancel`, { method: "POST" });
+      window.alert("Your order has been cancelled.");
+      await loadOrders();
+    } catch (err) {
+      window.alert(err.message || "Unable to cancel this order.");
+      await loadOrders();
+    } finally {
+      setUpdatingOrder("");
+    }
+  }
+
+  function getStatusLabel(order) {
+    if (order.status === "ready") {
+      return order.fulfillment_type === "delivery" ? "Out for Delivery" : "Ready for Pickup";
+    }
+    if (order.status === "pending_payment") return "Pending Payment";
+    if (order.status === "expired") return "Payment Expired";
+    if (order.status === "cancelled" && order.payments?.some((payment) => payment.status === "failed")) {
+      return "Payment Failed";
+    }
+    return String(order.status || "unknown").replaceAll("_", " ");
+  }
+
+  function getStatusColor(status) {
+    if (status === "paid" || status === "completed") return "bg-green-100 text-green-800";
+    if (status === "processing" || status === "ready") return "bg-blue-100 text-blue-800";
+    if (status === "cancelled" || status === "expired") return "bg-red-100 text-red-700";
+    return "bg-amber-100 text-amber-800";
+  }
 
   return (
-    <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-20 lg:px-8">
+    <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-12 lg:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-sm font-bold uppercase tracking-widest text-green-700">Your account</p>
+          <h1 className="mt-2 text-4xl font-black">My Orders</h1>
+          <p className="mt-2 text-slate-500">Track your purchases and manage eligible cancellations.</p>
+        </div>
+        <button
+          onClick={loadOrders}
+          disabled={loading}
+          className="rounded-full border border-slate-200 px-5 py-3 text-sm font-bold hover:bg-slate-50 disabled:opacity-50"
+        >
+          {loading ? "Refreshing..." : "Refresh Orders"}
+        </button>
+      </div>
+
+      {loading ? (
+        <p className="py-20 text-center text-slate-500">Loading your orders...</p>
+      ) : error ? (
+        <div className="mt-8 rounded-xl border border-red-200 bg-red-50 p-5 text-red-700">
+          {error}
+          <button onClick={loadOrders} className="ml-3 font-bold underline">Try again</button>
+        </div>
+      ) : orders.length === 0 ? (
+        <div className="py-24 text-center">
+          <ShoppingBag size={55} className="mx-auto text-slate-300" />
+          <h2 className="mt-5 text-2xl font-bold">No orders yet</h2>
+          <p className="mt-2 text-slate-500">Your purchases will appear here.</p>
+          <Link to="/shop" className="mt-6 inline-flex rounded-full bg-green-700 px-7 py-3 font-bold text-white">Start Shopping</Link>
+        </div>
+      ) : (
+        <div className="mt-8 space-y-5">
+          {orders.map((order) => (
+            <article key={order.id} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Order</p>
+                  <h2 className="mt-1 break-all text-lg font-black">{order.order_number || order.id}</h2>
+                  <p className="mt-1 text-sm text-slate-500">{new Date(order.created_at).toLocaleString()}</p>
+                </div>
+                <span className={`rounded-full px-4 py-2 text-sm font-bold capitalize ${getStatusColor(order.status)}`}>
+                  {getStatusLabel(order)}
+                </span>
+              </div>
+
+              <div className="mt-5 divide-y divide-slate-100 border-y border-slate-100">
+                {(order.order_items || []).map((item) => (
+                  <div key={item.id} className="flex justify-between gap-4 py-3 text-sm">
+                    <div>
+                      <p className="font-semibold">{item.product_name}</p>
+                      <p className="text-slate-500">Qty: {item.quantity}</p>
+                    </div>
+                    <p className="font-bold">{formatPrice(Number(item.unit_price_centavos || 0) * Number(item.quantity || 0))}</p>
+                  </div>
+                ))}
+              </div>
+
+              {(order.order_status_history || []).length > 0 && (
+                <div className="mt-5 rounded-xl bg-slate-50 p-4">
+                  <p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">Order Updates</p>
+                  <div className="space-y-2">
+                    {[...(order.order_status_history || [])]
+                      .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+                      .map((entry) => (
+                        <div key={entry.id} className="flex flex-wrap justify-between gap-2 text-sm">
+                          <span className="font-semibold capitalize">{String(entry.to_status).replaceAll("_", " ")}</span>
+                          <span className="text-slate-500">{new Date(entry.created_at).toLocaleString()}</span>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1 text-sm text-slate-500">
+                  <p>Method: <span className="font-semibold capitalize text-slate-700">{String(order.fulfillment_type || "").replaceAll("_", " ")}</span></p>
+                  {order.fulfillment_type === "delivery" && order.shipping_address && (
+                    <p>Delivery to: <span className="font-semibold text-slate-700">{order.shipping_address}, {order.shipping_city}</span></p>
+                  )}
+                  <p>
+                    Payment: <span className="font-semibold capitalize text-slate-700">{order.payments?.[0]?.status || "Not started"}</span>
+                    {order.payments?.some((payment) => payment.refund_status === "pending") && <span className="ml-2 font-bold text-amber-700">Refund pending</span>}
+                    {order.payments?.some((payment) => payment.refund_status === "refunded") && <span className="ml-2 font-bold text-green-700">Refund completed</span>}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-xs text-slate-500">Order Total</p>
+                  <p className="text-2xl font-black text-green-700">{formatPrice(order.total_centavos)}</p>
+                  {order.status === "paid" && order.sales_channel === "online" && (
+                    <button
+                      onClick={() => cancelOrder(order)}
+                      disabled={updatingOrder === order.id}
+                      className="mt-3 rounded-full border border-red-200 px-4 py-2 text-sm font-bold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      {updatingOrder === order.id ? "Cancelling..." : "Cancel Order"}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </main>
+  );
+}
+
+function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
+  const navigate = useNavigate();
+  const [fulfillmentType, setFulfillmentType] = useState("store_pickup");
+  const [shippingName, setShippingName] = useState(currentUser?.full_name || "");
+  const [shippingPhone, setShippingPhone] = useState("");
+  const [shippingAddress, setShippingAddress] = useState("");
+  const [shippingCity, setShippingCity] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [orderId, setOrderId] = useState("");
+  const [idempotencyKey, setIdempotencyKey] = useState(() => {
+    const savedKey = localStorage.getItem("bike_shop_checkout_key");
+    if (savedKey) return savedKey;
+    const newKey = `bike-shop-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    localStorage.setItem("bike_shop_checkout_key", newKey);
+    return newKey;
+  });
+
+  useEffect(() => {
+    let active = true;
+    apiRequest("/orders?status=pending_payment&limit=10")
+      .then((result) => {
+        if (!active) return;
+        const pendingOrder = (result.data || []).find(
+          (order) => order.expires_at && new Date(order.expires_at).getTime() > Date.now()
+        );
+        if (!pendingOrder) return;
+        setOrderId(pendingOrder.id);
+        setFulfillmentType(pendingOrder.fulfillment_type || "store_pickup");
+        setShippingName(pendingOrder.shipping_name || currentUser?.full_name || "");
+        setShippingPhone(pendingOrder.shipping_phone || "");
+        setShippingAddress(pendingOrder.shipping_address || "");
+        setShippingCity(pendingOrder.shipping_city || "");
+        onCheckoutStarted(true);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [currentUser?.full_name, onCheckoutStarted]);
+
+  const subtotal = cart.reduce(
+    (total, item) => total + Number(item.price_centavos || 0) * item.quantity,
+    0
+  );
+
+  async function handleCheckout(event) {
+    event.preventDefault();
+    setLoading(true);
+    setError("");
+
+    try {
+      let activeOrderId = orderId;
+
+      if (!activeOrderId) {
+        const orderResponse = await apiRequest("/orders/checkout", {
+          method: "POST",
+          body: JSON.stringify({
+            fulfillment_type: fulfillmentType,
+            shipping_fee_centavos: 0,
+            idempotency_key: idempotencyKey,
+            ...(fulfillmentType === "delivery"
+              ? {
+                  shipping_name: shippingName.trim(),
+                  shipping_phone: shippingPhone.trim(),
+                  shipping_address: shippingAddress.trim(),
+                  shipping_city: shippingCity.trim(),
+                }
+              : {}),
+          }),
+        });
+
+        activeOrderId = orderResponse.data?.order_id;
+        if (!activeOrderId) {
+          throw new Error("The order was created, but no order number was returned.");
+        }
+        setOrderId(activeOrderId);
+      }
+
+      onCheckoutStarted(true);
+      const paymentResponse = await apiRequest(
+        `/payments/orders/${activeOrderId}/checkout`,
+        { method: "POST" }
+      );
+
+      const checkoutUrl = paymentResponse.data?.checkout_url;
+      if (!checkoutUrl) {
+        throw new Error("Maya did not return a checkout link. Please try again.");
+      }
+
+      window.location.assign(checkoutUrl);
+    } catch (err) {
+      const message = err.message || "Unable to start checkout. Please try again.";
+      if (message.toLowerCase().includes("expired")) {
+        const newKey = `bike-shop-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        localStorage.setItem("bike_shop_checkout_key", newKey);
+        setIdempotencyKey(newKey);
+        setOrderId("");
+        onCheckoutStarted(false);
+        setError("Your previous checkout expired. Your cart is still saved. Click Proceed to Maya Checkout to create a new order.");
+      } else {
+        setError(message);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (cart.length === 0 && !orderId) {
+    return (
+      <main className="mx-auto min-h-[60vh] max-w-3xl px-6 py-20 text-center">
+        <h1 className="text-3xl font-black">Your cart is empty</h1>
+        <p className="mt-3 text-slate-500">Add products before checking out.</p>
+        <Link to="/shop" className="mt-6 inline-flex rounded-full bg-green-700 px-7 py-3 font-bold text-white">
+          Browse Products
+        </Link>
+      </main>
+    );
+  }
+
+  return (
+    <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-12 lg:px-8">
+      <button
+        type="button"
+        onClick={() => navigate("/cart")}
+        className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-green-700"
+      >
+        <ArrowLeft size={17} /> Back to Cart
+      </button>
+
+      <h1 className="text-4xl font-black">Checkout</h1>
+      <p className="mt-2 text-slate-500">Choose how you want to receive your order.</p>
+
+      <form onSubmit={handleCheckout} className="mt-8 grid gap-8 lg:grid-cols-[1fr_380px]">
+        <div className="space-y-6">
+          <section className="rounded-2xl border border-slate-200 p-6">
+            <h2 className="text-xl font-black">Fulfillment Method</h2>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <label className={`cursor-pointer rounded-xl border p-4 ${fulfillmentType === "store_pickup" ? "border-green-700 bg-green-50" : "border-slate-200"}`}>
+                <input
+                  type="radio"
+                  name="fulfillment"
+                  value="store_pickup"
+                  checked={fulfillmentType === "store_pickup"}
+                  disabled={Boolean(orderId)}
+                  onChange={() => setFulfillmentType("store_pickup")}
+                  className="mr-2 accent-green-700"
+                />
+                <span className="font-bold">Store Pickup</span>
+                <p className="mt-2 text-sm text-slate-500">Pick up your order at the shop.</p>
+              </label>
+              <label className={`cursor-pointer rounded-xl border p-4 ${fulfillmentType === "delivery" ? "border-green-700 bg-green-50" : "border-slate-200"}`}>
+                <input
+                  type="radio"
+                  name="fulfillment"
+                  value="delivery"
+                  checked={fulfillmentType === "delivery"}
+                  disabled={Boolean(orderId)}
+                  onChange={() => setFulfillmentType("delivery")}
+                  className="mr-2 accent-green-700"
+                />
+                <span className="font-bold">Delivery</span>
+                <p className="mt-2 text-sm text-slate-500">Have your order delivered to your address.</p>
+              </label>
+            </div>
+          </section>
+
+          {fulfillmentType === "delivery" && (
+            <section className="rounded-2xl border border-slate-200 p-6">
+              <h2 className="text-xl font-black">Delivery Details</h2>
+              <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                <label className="text-sm font-semibold text-slate-700">
+                  Full Name
+                  <input
+                    value={shippingName}
+                    disabled={Boolean(orderId)}
+                    onChange={(event) => setShippingName(event.target.value)}
+                    required
+                    minLength={2}
+                    maxLength={120}
+                    className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-700"
+                    placeholder="Your full name"
+                  />
+                </label>
+                <label className="text-sm font-semibold text-slate-700">
+                  Contact Number
+                  <input
+                    value={shippingPhone}
+                    disabled={Boolean(orderId)}
+                    onChange={(event) => setShippingPhone(event.target.value)}
+                    required
+                    minLength={7}
+                    maxLength={30}
+                    className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-700"
+                    placeholder="09XX XXX XXXX"
+                  />
+                </label>
+                <label className="text-sm font-semibold text-slate-700 sm:col-span-2">
+                  Complete Address
+                  <textarea
+                    value={shippingAddress}
+                    disabled={Boolean(orderId)}
+                    onChange={(event) => setShippingAddress(event.target.value)}
+                    required
+                    minLength={5}
+                    maxLength={300}
+                    rows={3}
+                    className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-700"
+                    placeholder="House number, street, barangay"
+                  />
+                </label>
+                <label className="text-sm font-semibold text-slate-700 sm:col-span-2">
+                  City / Municipality
+                  <input
+                    value={shippingCity}
+                    disabled={Boolean(orderId)}
+                    onChange={(event) => setShippingCity(event.target.value)}
+                    required
+                    minLength={2}
+                    maxLength={100}
+                    className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-700"
+                    placeholder="City or municipality"
+                  />
+                </label>
+              </div>
+            </section>
+          )}
+
+          {error && (
+            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+              {error}
+            </div>
+          )}
+        </div>
+
+        <aside className="h-fit rounded-2xl border border-slate-200 p-6">
+          <h2 className="text-xl font-black">Order Summary</h2>
+          <div className="mt-5 space-y-4">
+            {cart.map((item) => (
+              <div key={item.id} className="flex justify-between gap-4 text-sm">
+                <div>
+                  <p className="font-semibold">{item.name}</p>
+                  <p className="text-slate-500">Qty: {item.quantity}</p>
+                </div>
+                <p className="font-bold">{formatPrice(Number(item.price_centavos || 0) * item.quantity)}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-5 space-y-3 border-t pt-5 text-sm">
+            <div className="flex justify-between">
+              <span className="text-slate-500">Subtotal</span>
+              <span className="font-bold">{formatPrice(subtotal)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Delivery Fee</span>
+              <span className="font-bold">{formatPrice(0)}</span>
+            </div>
+            <div className="flex justify-between border-t pt-4">
+              <span className="font-bold">Total</span>
+              <span className="text-xl font-black text-green-700">{formatPrice(subtotal)}</span>
+            </div>
+          </div>
+          <button
+            type="submit"
+            disabled={loading || (!orderId && cart.length === 0)}
+            className="mt-6 w-full rounded-full bg-green-700 px-6 py-4 font-bold text-white transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {loading ? "Connecting to Maya..." : orderId ? "Retry Maya Checkout" : "Proceed to Maya Checkout"}
+          </button>
+          <p className="mt-3 text-center text-xs text-slate-400">
+            Your order is reserved for 30 minutes while payment is pending.
+          </p>
+        </aside>
+      </form>
+    </main>
+  );
+}
+
+function PaymentResultPage({ onPaymentConfirmed, onPaymentUnlocked }) {
+  const navigate = useNavigate();
+  const params = new URLSearchParams(window.location.search);
+  const orderId = params.get("orderId");
+  const mayaStatus = params.get("status") || "";
+  const [order, setOrder] = useState(null);
+  const [loading, setLoading] = useState(Boolean(orderId));
+  const [error, setError] = useState(
+    orderId ? "" : "The payment return link is missing its order number."
+  );
+  const [refreshCount, setRefreshCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+
+    if (!orderId) {
+      return () => {
+        active = false;
+      };
+    }
+
+    const requestId = window.setTimeout(() => {
+      setLoading(true);
+      setError("");
+      apiRequest(`/orders/${orderId}`)
+      .then((result) => {
+        if (!active) return;
+        setOrder(result.data);
+        if (result.data?.status === "paid") {
+          localStorage.removeItem("bike_shop_checkout_key");
+          onPaymentConfirmed([]);
+          onPaymentUnlocked(false);
+        } else if (["cancelled", "expired"].includes(result.data?.status)) {
+          localStorage.removeItem("bike_shop_checkout_key");
+          onPaymentUnlocked(false);
+        }
+      })
+      .catch((err) => {
+        if (active) setError(err.message || "Unable to retrieve your order.");
+      })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    }, 0);
+
+    return () => {
+      active = false;
+      window.clearTimeout(requestId);
+    };
+  }, [orderId, refreshCount, onPaymentConfirmed, onPaymentUnlocked]);
+
+  const paid = order?.status === "paid";
+  const failed = ["cancelled", "expired"].includes(order?.status);
+
+  return (
+    <main className="mx-auto min-h-[70vh] max-w-3xl px-6 py-20 text-center">
+      {loading ? (
+        <div className="py-16">
+          <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-slate-200 border-t-green-700" />
+          <p className="mt-5 font-semibold text-slate-600">Checking your payment...</p>
+        </div>
+      ) : error ? (
+        <>
+          <h1 className="text-3xl font-black text-red-700">Unable to verify payment</h1>
+          <p className="mt-3 text-slate-500">{error}</p>
+          <button onClick={() => setRefreshCount((value) => value + 1)} className="mt-6 rounded-full bg-green-700 px-7 py-3 font-bold text-white">Try Again</button>
+        </>
+      ) : paid ? (
+        <>
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-green-100 text-4xl text-green-700">✓</div>
+          <h1 className="mt-6 text-3xl font-black">Payment Successful!</h1>
+          <p className="mt-3 text-slate-500">Your payment has been confirmed by Maya.</p>
+          <div className="mt-8 rounded-2xl border border-slate-200 p-6 text-left">
+            <p className="text-sm text-slate-500">Order Number</p>
+            <p className="mt-1 break-all font-bold">{order.order_number || order.id}</p>
+            <p className="mt-4 text-sm text-slate-500">Total Paid</p>
+            <p className="mt-1 text-2xl font-black text-green-700">{formatPrice(order.total_centavos)}</p>
+          </div>
+          <button onClick={() => navigate("/shop")} className="mt-7 rounded-full bg-green-700 px-8 py-3 font-bold text-white">Continue Shopping</button>
+        </>
+      ) : failed ? (
+        <>
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-red-100 text-4xl text-red-700">×</div>
+          <h1 className="mt-6 text-3xl font-black">Payment Not Completed</h1>
+          <p className="mt-3 text-slate-500">Your order was not paid. Your cart items are still available.</p>
+          <button onClick={() => navigate("/checkout")} className="mt-7 rounded-full bg-green-700 px-8 py-3 font-bold text-white">Try Checkout Again</button>
+        </>
+      ) : (
+        <>
+          <h1 className="text-3xl font-black">Payment Is Being Verified</h1>
+          <p className="mt-3 text-slate-500">
+            {mayaStatus === "success"
+              ? "Maya returned a successful payment response. We're waiting for the verified webhook confirmation."
+              : "We're waiting for Maya to confirm the final payment result. Please do not pay again yet."}
+          </p>
+          <p className="mt-3 text-sm text-slate-400">Order: {order?.order_number || order?.id || orderId}</p>
+          <button onClick={() => setRefreshCount((value) => value + 1)} className="mt-7 rounded-full bg-green-700 px-8 py-3 font-bold text-white">Refresh Payment Status</button>
+        </>
+      )}
+    </main>
+  );
+}
+
+function MyRepairsPage() {
+  const [bookings, setBookings] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [updating, setUpdating] = useState("");
+
+  async function loadRepairs() {
+    try {
+      setLoading(true);
+      setError("");
+      const result = await apiRequest("/bookings?limit=100");
+      setBookings(result.data || []);
+    } catch (err) {
+      setError(err.message || "Unable to load your repair bookings.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    const requestId = window.setTimeout(() => {
+      loadRepairs();
+    }, 0);
+    return () => window.clearTimeout(requestId);
+  }, []);
+
+  async function cancelRepair(booking) {
+    if (!window.confirm("Are you sure you want to cancel this repair booking?")) return;
+
+    try {
+      setUpdating(booking.id);
+      await apiRequest(`/bookings/${booking.id}/cancel`, { method: "PATCH" });
+      window.alert("Repair booking cancelled.");
+      await loadRepairs();
+    } catch (err) {
+      window.alert(err.message || "Unable to cancel this repair booking.");
+      await loadRepairs();
+    } finally {
+      setUpdating("");
+    }
+  }
+
+  function repairStatusLabel(status) {
+    return String(status || "unknown").replaceAll("_", " ");
+  }
+
+  return (
+    <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-12 lg:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-sm font-bold uppercase tracking-widest text-green-700">Service tracking</p>
+          <h1 className="mt-2 text-4xl font-black">My Repairs</h1>
+          <p className="mt-2 text-slate-500">Follow your bike repair from booking to pickup.</p>
+        </div>
+        <button onClick={loadRepairs} disabled={loading} className="rounded-full border border-slate-200 px-5 py-3 text-sm font-bold hover:bg-slate-50 disabled:opacity-50">
+          {loading ? "Refreshing..." : "Refresh"}
+        </button>
+      </div>
+
+      {loading ? (
+        <p className="py-20 text-center text-slate-500">Loading repair bookings...</p>
+      ) : error ? (
+        <div className="mt-8 rounded-xl border border-red-200 bg-red-50 p-5 text-red-700">{error}</div>
+      ) : bookings.length === 0 ? (
+        <div className="py-24 text-center">
+          <Wrench size={55} className="mx-auto text-slate-300" />
+          <h2 className="mt-5 text-2xl font-bold">No repair bookings yet</h2>
+          <p className="mt-2 text-slate-500">Book a repair appointment when your bike needs attention.</p>
+          <Link to="/services" className="mt-6 inline-flex rounded-full bg-green-700 px-7 py-3 font-bold text-white">Book a Repair</Link>
+        </div>
+      ) : (
+        <div className="mt-8 space-y-5">
+          {bookings.map((booking) => (
+            <article key={booking.id} className="rounded-2xl border border-slate-200 p-6">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-black">{booking.service_slots?.service_types?.name || "Bike Repair"}</h2>
+                  <p className="mt-1 text-sm text-slate-500">Appointment: {booking.service_slots?.starts_at ? new Date(booking.service_slots.starts_at).toLocaleString() : "Not available"}</p>
+                </div>
+                <span className={`rounded-full px-4 py-2 text-sm font-bold capitalize ${["completed"].includes(booking.status) ? "bg-green-100 text-green-800" : ["cancelled","expired"].includes(booking.status) ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"}`}>
+                  {repairStatusLabel(booking.status)}
+                </span>
+              </div>
+
+              <div className="mt-5 grid gap-4 rounded-xl bg-slate-50 p-4 sm:grid-cols-2">
+                <div>
+                  <p className="text-xs font-bold uppercase text-slate-500">Bike Details</p>
+                  <p className="mt-1 font-semibold">{booking.bike_description || booking.bikes?.nickname || "Not provided"}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-bold uppercase text-slate-500">Repair Problem</p>
+                  <p className="mt-1 font-semibold">{booking.problem_description || "Not provided"}</p>
+                </div>
+              </div>
+
+              {booking.final_cost_centavos !== null && booking.final_cost_centavos !== undefined && (
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4">
+                  <div>
+                    <p className="text-xs font-bold uppercase text-slate-500">Final Repair Cost</p>
+                    <p className="mt-1 text-2xl font-black text-green-700">{formatPrice(booking.final_cost_centavos)}</p>
+                  </div>
+                  <span className={`rounded-full px-4 py-2 text-sm font-bold ${booking.payment_status === "paid" ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"}`}>
+                    {booking.payment_status === "paid" ? "Paid" : "Pay at Shop"}
+                  </span>
+                </div>
+              )}
+
+              {(booking.booking_status_history || []).length > 0 && (
+                <div className="mt-5 rounded-xl bg-slate-50 p-4">
+                  <p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">Repair Updates</p>
+                  <div className="space-y-2">
+                    {[...(booking.booking_status_history || [])]
+                      .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+                      .map((entry) => (
+                        <div key={entry.id} className="flex flex-wrap justify-between gap-2 text-sm">
+                          <span className="font-semibold capitalize">{String(entry.to_status).replaceAll("_", " ")}</span>
+                          <span className="text-slate-500">{new Date(entry.created_at).toLocaleString()}</span>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
+
+              {["pending", "confirmed"].includes(booking.status) && (
+                <button
+                  onClick={() => cancelRepair(booking)}
+                  disabled={updating === booking.id}
+                  className="mt-5 rounded-full border border-red-200 px-5 py-2.5 text-sm font-bold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                >
+                  {updating === booking.id ? "Cancelling..." : "Cancel Booking"}
+                </button>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+    </main>
+  );
+}
+
+function ServicesPage({ currentUser }) {
+  const [services, setServices] = useState([]);
+  const [slots, setSlots] = useState([]);
+  const [serviceId, setServiceId] = useState("");
+  const [appointmentDate, setAppointmentDate] = useState(new Date().toISOString().slice(0, 10));
+  const [selectedSlotId, setSelectedSlotId] = useState("");
+  const [bikeDescription, setBikeDescription] = useState("");
+  const [problemDescription, setProblemDescription] = useState("");
+  const [loadingServices, setLoadingServices] = useState(true);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    apiRequest("/bookings/services")
+      .then((result) => {
+        if (!active) return;
+        const availableServices = result.data || [];
+        setServices(availableServices);
+        if (availableServices.length) setServiceId(String(availableServices[0].id));
+      })
+      .catch((err) => {
+        if (active) setError(err.message || "Unable to load repair services.");
+      })
+      .finally(() => {
+        if (active) setLoadingServices(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!serviceId || !appointmentDate) {
+      return () => { active = false; };
+    }
+
+    const dayStart = new Date(`${appointmentDate}T00:00:00`);
+    const now = new Date();
+    const from = dayStart > now ? dayStart : now;
+    const to = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+
+    const requestId = window.setTimeout(() => {
+      setLoadingSlots(true);
+      setSelectedSlotId("");
+      apiRequest(`/bookings/slots?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}&service_type_id=${encodeURIComponent(serviceId)}`)
+      .then((result) => {
+        if (!active) return;
+        const availableSlots = result.data || [];
+        setSlots(availableSlots);
+        if (availableSlots.length) setSelectedSlotId(availableSlots[0].id);
+      })
+      .catch((err) => {
+        if (active) setError(err.message || "Unable to load appointment times.");
+      })
+      .finally(() => {
+        if (active) setLoadingSlots(false);
+      });
+    }, 0);
+
+    return () => {
+      active = false;
+      window.clearTimeout(requestId);
+    };
+  }, [serviceId, appointmentDate]);
+
+  async function submitBooking(event) {
+    event.preventDefault();
+    setError("");
+    setSuccess("");
+
+    if (!currentUser || currentUser.role !== "customer") {
+      setError("Please sign in with a customer account to book a repair.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await apiRequest("/bookings", {
+        method: "POST",
+        body: JSON.stringify({
+          slot_id: selectedSlotId,
+          bike_description: bikeDescription.trim(),
+          problem_description: problemDescription.trim(),
+          bike_id: null,
+        }),
+      });
+      setSuccess("Your repair request was submitted. You can track it in My Repairs.");
+      setBikeDescription("");
+      setProblemDescription("");
+      setSelectedSlotId("");
+      window.location.assign("/my-repairs");
+    } catch (err) {
+      setError(err.message || "Unable to submit your repair booking.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const selectedService = services.find((service) => String(service.id) === serviceId);
+
+  return (
+    <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-14 lg:px-8">
       <div className="text-center">
-        <p className="text-sm font-bold uppercase tracking-widest text-green-700">
-          More than just a bike shop
-        </p>
-        <h1 className="mt-2 text-4xl font-black">
-          Our Services
-        </h1>
-        <p className="mt-3 text-slate-500">
-          Keep your bike ready for every journey.
-        </p>
+        <p className="text-sm font-bold uppercase tracking-widest text-green-700">More than just a bike shop</p>
+        <h1 className="mt-2 text-4xl font-black">Bike Repair Services</h1>
+        <p className="mt-3 text-slate-500">Tell us what your bike needs and choose an available appointment.</p>
+      </div>
+
+      <div className="mx-auto mt-10 max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <h2 className="text-2xl font-black">Book a Repair</h2>
+        {!currentUser ? (
+          <div className="mt-5 rounded-xl bg-green-50 p-5 text-center">
+            <p className="font-semibold text-slate-700">Sign in or create a customer account to book a repair.</p>
+            <Link to="/login" className="mt-4 inline-flex rounded-full bg-green-700 px-6 py-3 font-bold text-white">Sign In / Register</Link>
+          </div>
+        ) : currentUser.role !== "customer" ? (
+          <p className="mt-5 rounded-xl bg-slate-50 p-5 text-slate-600">Repair appointments can only be submitted by customer accounts.</p>
+        ) : (
+          <form onSubmit={submitBooking} className="mt-6 space-y-5">
+            <label className="block text-sm font-semibold text-slate-700">
+              Repair Service
+              <select value={serviceId} onChange={(event) => setServiceId(event.target.value)} required disabled={loadingServices || !services.length} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-green-700">
+                {services.map((service) => <option key={service.id} value={service.id}>{service.name} — {formatPrice(service.price_centavos)} estimated</option>)}
+              </select>
+            </label>
+
+            <label className="block text-sm font-semibold text-slate-700">
+              Preferred Date
+              <input type="date" value={appointmentDate} min={new Date().toISOString().slice(0, 10)} onChange={(event) => setAppointmentDate(event.target.value)} required className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-green-700" />
+            </label>
+
+            <label className="block text-sm font-semibold text-slate-700">
+              Available Appointment Time
+              <select value={selectedSlotId} onChange={(event) => setSelectedSlotId(event.target.value)} required disabled={loadingSlots || !slots.length} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-green-700">
+                <option value="">{loadingSlots ? "Loading times..." : slots.length ? "Select a time" : "No available times for this date"}</option>
+                {slots.map((slot) => <option key={slot.id} value={slot.id}>{new Date(slot.starts_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</option>)}
+              </select>
+              {!loadingSlots && !slots.length && <p className="mt-2 text-xs text-slate-500">Choose another date to see available appointments.</p>}
+            </label>
+
+            <label className="block text-sm font-semibold text-slate-700">
+              Bike Details
+              <input value={bikeDescription} onChange={(event) => setBikeDescription(event.target.value)} required minLength={3} maxLength={180} placeholder="Example: Mountain bike, 29-inch, Shimano hydraulic brakes" className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-700" />
+            </label>
+
+            <label className="block text-sm font-semibold text-slate-700">
+              Describe the Problem
+              <textarea value={problemDescription} onChange={(event) => setProblemDescription(event.target.value)} required minLength={10} maxLength={1000} rows={4} placeholder="Tell us what is wrong with your bike..." className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-700" />
+            </label>
+
+            {selectedService && <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Estimated service price: <strong>{formatPrice(selectedService.price_centavos)}</strong>. The mechanic will confirm the final repair cost after inspection.</p>}
+            {error && <p className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
+            {success && <p className="rounded-xl bg-green-50 p-4 text-sm text-green-700">{success}</p>}
+
+            <button type="submit" disabled={submitting || loadingSlots || !selectedSlotId || !bikeDescription.trim() || problemDescription.trim().length < 10} className="w-full rounded-full bg-green-700 px-6 py-4 font-bold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50">
+              {submitting ? "Submitting Booking..." : "Submit Repair Booking"}
+            </button>
+            <p className="text-center text-xs text-slate-400">Your booking starts as Pending. You can track updates in My Repairs. Payment is collected at the shop when the repair is ready.</p>
+          </form>
+        )}
       </div>
 
       <div className="mt-12 grid gap-6 md:grid-cols-3">
-        {services.map((service) => (
-          <div
-            key={service.title}
-            className="rounded-2xl border border-slate-200 p-8"
-          >
-            <div className="inline-flex rounded-xl bg-green-100 p-4 text-green-700">
-              {service.icon}
-            </div>
-            <h2 className="mt-6 text-xl font-bold">{service.title}</h2>
-            <p className="mt-3 text-sm leading-6 text-slate-500">
-              {service.description}
-            </p>
-          </div>
-        ))}
+        <div className="rounded-2xl border border-slate-200 p-7">
+          <div className="inline-flex rounded-xl bg-green-100 p-4 text-green-700"><Wrench size={28} /></div>
+          <h2 className="mt-5 text-xl font-bold">Bike Maintenance</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-500">Professional repair and maintenance services for your bicycle.</p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 p-7">
+          <div className="inline-flex rounded-xl bg-green-100 p-4 text-green-700"><ShieldCheck size={28} /></div>
+          <h2 className="mt-5 text-xl font-bold">Trusted Products</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-500">Find the parts and accessories you need for your next ride.</p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 p-7">
+          <div className="inline-flex rounded-xl bg-green-100 p-4 text-green-700"><Truck size={28} /></div>
+          <h2 className="mt-5 text-xl font-bold">Easy Pickup</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-500">Book a repair and pick up your bike when the work is complete.</p>
+        </div>
       </div>
     </main>
   );
