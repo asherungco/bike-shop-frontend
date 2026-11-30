@@ -11,7 +11,7 @@ const dateTime = (value) => value ? new Date(value).toLocaleString() : "Not avai
 function Panel({ id, title, children, activeSection }) {
   if (activeSection !== id) return null;
   return (
-    <section id={id} className="mt-6 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
+    <section id={id} className="mt-5 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_12px_36px_rgba(15,23,42,0.06)] sm:mt-6 sm:p-6">
       <div className="mb-5">
         <h2 className="text-xl font-black text-slate-900">{title}</h2>
       </div>
@@ -261,9 +261,9 @@ export default function RoleDashboard({ currentUser, onProductChanged }) {
   }
 
   return (
-    <main className="min-h-[70vh] bg-slate-100 px-4 py-8 md:px-6">
+    <main className="min-h-[70vh] bg-[radial-gradient(ellipse_at_top_right,_rgba(16,185,129,0.12),_transparent_42%),linear-gradient(180deg,#f1f5f9_0%,#f8fafc_55%,#eef2f7_100%)] px-3 py-5 sm:px-5 sm:py-8 lg:px-6">
       <div className="mx-auto max-w-[1500px] lg:grid lg:grid-cols-[250px_minmax(0,1fr)] lg:gap-8">
-        <aside className="mb-6 rounded-2xl bg-slate-950 p-5 text-white shadow-xl lg:sticky lg:top-6 lg:mb-0 lg:h-fit">
+        <aside className="mb-5 rounded-2xl border border-slate-800 bg-slate-950 p-4 text-white shadow-xl shadow-slate-950/10 sm:p-5 lg:sticky lg:top-6 lg:mb-0 lg:h-fit">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500 text-lg font-black text-slate-950">B</div>
             <div><p className="font-extrabold tracking-wide">BIKE SHOP</p><p className="text-xs text-slate-400">Operations portal</p></div>
@@ -273,17 +273,17 @@ export default function RoleDashboard({ currentUser, onProductChanged }) {
             <p className="mt-2 font-semibold">{currentUser.full_name || currentUser.email}</p>
             <span className="mt-1 inline-flex rounded-full bg-emerald-400/15 px-2.5 py-1 text-xs font-bold capitalize text-emerald-300">{role}</span>
           </div>
-          <nav className="mt-6 space-y-5" aria-label="Dashboard sections">
+          <nav className="mt-5 flex gap-2 overflow-x-auto pb-2 lg:mt-6 lg:block lg:space-y-5 lg:overflow-visible lg:pb-0" aria-label="Dashboard sections">
             {navigation.map((item, index) => (
-              <div key={item.id}>
+              <div key={item.id} className="shrink-0 lg:shrink">
                 {(index === 0 || navigation[index - 1].category !== item.category) && (
-                  <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">{item.category}</p>
+                  <p className="mb-2 hidden px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500 lg:block">{item.category}</p>
                 )}
                 <button
                   type="button"
                   onClick={() => setActiveSection(item.id)}
                   aria-current={activeSection === item.id ? "page" : undefined}
-                  className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold transition ${activeSection === item.id ? "bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-950/20" : "text-slate-300 hover:bg-white/10 hover:text-white"}`}
+                  className={`flex min-h-11 w-full items-center gap-2 whitespace-nowrap rounded-xl px-3 py-3 text-left text-xs font-semibold transition sm:text-sm lg:gap-3 ${activeSection === item.id ? "bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-950/20" : "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white lg:bg-transparent"}`}
                 >
                   <span className={`w-5 text-center text-xs font-black ${activeSection === item.id ? "text-slate-950" : "text-emerald-400"}`}>{String(index + 1).padStart(2, "0")}</span>
                   {item.label}
@@ -293,25 +293,25 @@ export default function RoleDashboard({ currentUser, onProductChanged }) {
           </nav>
         </aside>
         <div className="min-w-0">
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="flex flex-col items-stretch justify-between gap-4 rounded-2xl border border-white/80 bg-white/90 p-4 shadow-[0_12px_36px_rgba(15,23,42,0.07)] backdrop-blur sm:flex-row sm:items-center sm:p-6">
           <div>
-            <p className="text-xs font-black uppercase tracking-[0.2em] text-green-700">Bike Shop</p>
-            <h1 className="mt-1 text-3xl font-black text-slate-900">{title}</h1>
+            <p className="text-xs font-black uppercase tracking-[0.2em] text-emerald-700">Bike Shop · Operations</p>
+            <h1 className="mt-1 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">{title}</h1>
           </div>
-          <button onClick={loadDashboard} className="rounded-lg bg-green-700 px-5 py-3 font-bold text-white hover:bg-green-800">Refresh Dashboard</button>
+          <button onClick={loadDashboard} className="min-h-11 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-700/15 transition hover:bg-emerald-800">Refresh Dashboard</button>
         </div>
 
         {error && <p className="mt-6 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
 
         {role === "admin" && (
           <>
-            <div id="overview" hidden={activeSection !== "overview"} className="mt-6 grid scroll-mt-8 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div id="overview" hidden={activeSection !== "overview"} className="mt-5 grid scroll-mt-8 gap-3 sm:mt-6 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
               {[
                 ["Staff Accounts", staff.length],
                 ["Inventory Products", inventory.length],
                 ["Pending Cancellations", requests.length],
                 ["Active Orders", orders.filter((o) => ["paid", "processing", "ready"].includes(o.status)).length],
-              ].map(([label, value]) => <div key={label} className="rounded-xl bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-3xl font-black">{value}</p></div>)}
+              ].map(([label, value]) => <div key={label} className="rounded-2xl border border-white bg-white p-4 shadow-[0_8px_24px_rgba(15,23,42,0.05)] sm:p-5"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-3xl font-black">{value}</p></div>)}
             </div>
 
             <Panel id="orders" activeSection={activeSection} title="Customer Orders" description="Administrator overview of customer purchases and fulfillment progress.">
@@ -381,8 +381,8 @@ export default function RoleDashboard({ currentUser, onProductChanged }) {
 
         {role === "employee" && (
           <>
-            <div id="overview" hidden={activeSection !== "overview"} className="mt-6 grid scroll-mt-8 gap-4 sm:grid-cols-3">
-              {[["Orders", orders.length], ["Repair Bookings", bookings.length], ["Repairs Ready for Payment", bookings.filter((b) => b.status === "ready_for_pickup").length]].map(([label, value]) => <div key={label} className="rounded-xl bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-3xl font-black">{value}</p></div>)}
+            <div id="overview" hidden={activeSection !== "overview"} className="mt-5 grid scroll-mt-8 gap-3 sm:mt-6 sm:grid-cols-3 sm:gap-4">
+              {[["Orders", orders.length], ["Repair Bookings", bookings.length], ["Repairs Ready for Payment", bookings.filter((b) => b.status === "ready_for_pickup").length]].map(([label, value]) => <div key={label} className="rounded-2xl border border-white bg-white p-4 shadow-[0_8px_24px_rgba(15,23,42,0.05)] sm:p-5"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-3xl font-black">{value}</p></div>)}
             </div>
             <Panel id="orders" activeSection={activeSection} title="Customer Orders" description="Process paid online orders and update fulfillment status.">
               {orders.length === 0 ? <Empty>No customer orders found.</Empty> : <div className="space-y-4">{orders.map((order) => {
@@ -417,8 +417,8 @@ export default function RoleDashboard({ currentUser, onProductChanged }) {
 
         {role === "mechanic" && (
           <>
-            <div id="overview" hidden={activeSection !== "overview"} className="mt-6 grid scroll-mt-8 gap-4 sm:grid-cols-3">
-              {[["Awaiting Repair", bookings.filter((b) => b.status === "confirmed").length], ["In Repair", bookings.filter((b) => b.status === "in_repair").length], ["Ready for Pickup", bookings.filter((b) => b.status === "ready_for_pickup").length]].map(([label, value]) => <div key={label} className="rounded-xl bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-3xl font-black">{value}</p></div>)}
+            <div id="overview" hidden={activeSection !== "overview"} className="mt-5 grid scroll-mt-8 gap-3 sm:mt-6 sm:grid-cols-3 sm:gap-4">
+              {[["Awaiting Repair", bookings.filter((b) => b.status === "confirmed").length], ["In Repair", bookings.filter((b) => b.status === "in_repair").length], ["Ready for Pickup", bookings.filter((b) => b.status === "ready_for_pickup").length]].map(([label, value]) => <div key={label} className="rounded-2xl border border-white bg-white p-4 shadow-[0_8px_24px_rgba(15,23,42,0.05)] sm:p-5"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-3xl font-black">{value}</p></div>)}
             </div>
             <Panel id="repairs" activeSection={activeSection} title="Mechanic Repair Workspace" description="Work only on confirmed repairs. Start a repair, then enter the final cost when it is ready for customer pickup.">
               {bookings.filter((b) => ["confirmed", "in_repair", "ready_for_pickup"].includes(b.status)).length === 0 ? <Empty>No active repair jobs are assigned right now.</Empty> : <div className="space-y-4">{bookings.filter((b) => ["confirmed", "in_repair", "ready_for_pickup"].includes(b.status)).map((booking) => <article key={booking.id} className="rounded-xl border border-slate-200 p-5">
@@ -446,7 +446,11 @@ export default function RoleDashboard({ currentUser, onProductChanged }) {
                   <input required type="number" min="0" step="0.01" value={newProduct.price} onChange={(e) => setNewProduct({ ...newProduct, price: e.target.value })} placeholder="Price (PHP)" className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm" />
                   <input required type="number" min="0" step="1" value={newProduct.stock_qty} onChange={(e) => setNewProduct({ ...newProduct, stock_qty: e.target.value })} placeholder="Initial stock" className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm" />
                 </div>
-                <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(e) => setProductImageFile(e.target.files?.[0] || null)} className="block w-full text-sm text-slate-600" />
+                <label className="block rounded-xl border border-dashed border-emerald-300 bg-emerald-50/70 p-4 text-sm font-semibold text-slate-700 transition hover:border-emerald-500 hover:bg-emerald-50">
+                  <span className="mb-2 block text-xs font-black uppercase tracking-wider text-emerald-800">Product image</span>
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(e) => setProductImageFile(e.target.files?.[0] || null)} className="block w-full cursor-pointer rounded-lg border border-emerald-200 bg-white p-2 text-sm text-slate-700 file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-emerald-700 file:px-4 file:py-2 file:font-bold file:text-white hover:file:bg-emerald-800" />
+                  <span className="mt-2 block text-xs font-medium text-slate-500">{productImageFile?.name || "Choose a JPG, PNG, WEBP, or GIF image."}</span>
+                </label>
                 <input value={newProduct.image_url} onChange={(e) => setNewProduct({ ...newProduct, image_url: e.target.value })} placeholder="Or paste product image URL" className="w-full rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm" />
                 <textarea value={newProduct.description} onChange={(e) => setNewProduct({ ...newProduct, description: e.target.value })} rows={2} placeholder="Product description" className="w-full rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm" />
                 <button disabled={adminSaving} className="rounded-lg bg-green-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{adminSaving ? "Saving..." : "Add Product"}</button>
