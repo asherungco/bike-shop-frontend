@@ -29,6 +29,15 @@ import { apiRequest } from "./services/api.js";
 import RoleDashboard from "./RoleDashboard.jsx";
 import { supabase } from "./supabase.js";
 
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+    reader.onerror = () => reject(new Error("Could not read the selected image."));
+    reader.readAsDataURL(file);
+  });
+}
+
 const categoryIcons = {
   Bikes: "🚵",
   "Wheels & Tires": "🛞",
@@ -254,7 +263,11 @@ function AIBikeAssistant() {
 function App() {
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
+  const [storeRefreshKey, setStoreRefreshKey] = useState(0);
   const [cart, setCart] = useState([]);
+  const [cartLoading, setCartLoading] = useState(false);
+  const [cartError, setCartError] = useState("");
+  const [cartLocked, setCartLocked] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -312,49 +325,159 @@ function App() {
     }
 
     loadStoreData();
-  }, []);
+  }, [storeRefreshKey]);
 
-  function addToCart(product) {
-    if (!currentUser) {
-      window.alert(
-        "Please log in or create an account to add products to your cart."
-      );
+  useEffect(() => {
+    let active = true;
+
+    setCart([]);
+    setCartLocked(false);
+    setCartError("");
+    if (!currentUser || currentUser.role !== "customer") {
+      setCartLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    Promise.resolve()
+      .then(() => {
+        if (!active) return null;
+        setCartLoading(true);
+        setCartError("");
+        return apiRequest("/cart");
+      })
+      .then((result) => {
+        if (!active || !result) return;
+        setCart(
+          (result.data?.items || []).map((item) => ({
+            ...(item.product || {}),
+            id: item.product_id,
+            cart_item_id: item.id,
+            quantity: item.quantity,
+          }))
+        );
+        setCartLocked(Boolean(result.data?.cart_locked));
+      })
+      .catch((err) => {
+        if (active) setCartError(err.message || "Unable to load your shopping cart.");
+      })
+      .finally(() => {
+        if (active) setCartLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [currentUser]);
+
+  async function addToCart(product) {
+    if (!currentUser || currentUser.role !== "customer") {
+      window.alert("Please sign in with a customer account to add products to your cart.");
+      return;
+    }
+    if (cartLocked) {
+      window.alert("Your cart is locked while a payment is pending.");
       return;
     }
 
-    setCart((currentCart) => {
-      const existing = currentCart.find(
-        (item) => item.id === product.id
-      );
+    if (Number(product.stock_qty) <= 0) {
+      window.alert("This product is currently out of stock.");
+      return;
+    }
 
-      if (existing) {
-        return currentCart.map((item) =>
-          item.id === product.id
-            ? { ...item, quantity: item.quantity + 1 }
-            : item
+    const existing = cart.find((item) => item.id === product.id);
+    if (existing && existing.quantity >= Number(product.stock_qty)) {
+      window.alert("You already have all available stock of this product in your cart.");
+      return;
+    }
+
+    try {
+      const result = await apiRequest("/cart/items", {
+        method: "POST",
+        body: JSON.stringify({ product_id: product.id, quantity: 1 }),
+      });
+      setCart(
+        (result.data?.items || []).map((item) => ({
+          ...(item.product || {}),
+          id: item.product_id,
+          cart_item_id: item.id,
+          quantity: item.quantity,
+        }))
+      );
+      setCartLocked(Boolean(result.data?.cart_locked));
+      setCartError("");
+    } catch (err) {
+      window.alert(err.message || "Unable to add this product to your cart.");
+    }
+  }
+
+  async function updateQuantity(productId, amount) {
+    const item = cart.find((cartItem) => cartItem.id === productId);
+    if (!item) return;
+
+    const nextQuantity = item.quantity + amount;
+
+    try {
+      if (nextQuantity <= 0) {
+        const result = await apiRequest(`/cart/items/${item.cart_item_id}`, {
+          method: "DELETE",
+        });
+        setCart(
+          (result.data?.items || []).map((cartItem) => ({
+            ...(cartItem.product || {}),
+            id: cartItem.product_id,
+            cart_item_id: cartItem.id,
+            quantity: cartItem.quantity,
+          }))
         );
+        setCartLocked(Boolean(result.data?.cart_locked));
+        return;
       }
 
-      return [...currentCart, { ...product, quantity: 1 }];
-    });
+      const availableStock = Number(item.available_stock_qty ?? item.stock_qty ?? 0);
+      if (nextQuantity > availableStock) {
+        window.alert(`Only ${availableStock} unit(s) are currently available.`);
+        return;
+      }
+
+      const result = await apiRequest(`/cart/items/${item.cart_item_id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ quantity: nextQuantity }),
+      });
+      setCart(
+        (result.data?.items || []).map((cartItem) => ({
+          ...(cartItem.product || {}),
+          id: cartItem.product_id,
+          cart_item_id: cartItem.id,
+          quantity: cartItem.quantity,
+        }))
+      );
+      setCartLocked(Boolean(result.data?.cart_locked));
+    } catch (err) {
+      window.alert(err.message || "Unable to update your cart.");
+    }
   }
 
-  function updateQuantity(productId, amount) {
-    setCart((currentCart) =>
-      currentCart
-        .map((item) =>
-          item.id === productId
-            ? { ...item, quantity: item.quantity + amount }
-            : item
-        )
-        .filter((item) => item.quantity > 0)
-    );
-  }
+  async function removeFromCart(productId) {
+    const item = cart.find((cartItem) => cartItem.id === productId);
+    if (!item) return;
 
-  function removeFromCart(productId) {
-    setCart((currentCart) =>
-      currentCart.filter((item) => item.id !== productId)
-    );
+    try {
+      const result = await apiRequest(`/cart/items/${item.cart_item_id}`, {
+        method: "DELETE",
+      });
+      setCart(
+        (result.data?.items || []).map((cartItem) => ({
+          ...(cartItem.product || {}),
+          id: cartItem.product_id,
+          cart_item_id: cartItem.id,
+          quantity: cartItem.quantity,
+        }))
+      );
+    } catch (err) {
+      window.alert(err.message || "Unable to remove this product.");
+    }
   }
 
   async function handleLogout() {
@@ -370,6 +493,10 @@ function App() {
       localStorage.removeItem("bike_shop_token");
       localStorage.removeItem("bike_shop_user");
       setCurrentUser(null);
+      setCart([]);
+      setCartError("");
+      setCartLocked(false);
+      setCartLoading(false);
     }
   }
 
@@ -414,7 +541,7 @@ function App() {
               element={
                 currentUser &&
                 ["admin", "employee", "mechanic"].includes(currentUser.role)
-                  ? <RoleDashboard currentUser={currentUser} />
+                  ? <RoleDashboard currentUser={currentUser} onProductChanged={() => setStoreRefreshKey((value) => value + 1)} />
                   : <Navigate to="/login" replace />
               }
             />
@@ -447,6 +574,7 @@ function App() {
                 <ProductPage
                   products={products}
                   addToCart={addToCart}
+                  currentUser={currentUser}
                 />
               }
             />
@@ -454,14 +582,28 @@ function App() {
             <Route
               path="/cart"
               element={
-                currentUser ? (
+                currentUser?.role === "customer" ? (
                   <CartPage
                     cart={cart}
+                    cartLoading={cartLoading}
+                    cartError={cartError}
+                    cartLocked={cartLocked}
                     updateQuantity={updateQuantity}
                     removeFromCart={removeFromCart}
                   />
                 ) : (
-                  <Navigate to="/login" replace />
+                  <Navigate to={currentUser ? "/dashboard" : "/login"} replace />
+                )
+              }
+            />
+
+            <Route
+              path="/my-repairs"
+              element={
+                currentUser?.role === "customer" ? (
+                  <MyRepairsPage />
+                ) : (
+                  <Navigate to={currentUser ? "/dashboard" : "/login"} replace />
                 )
               }
             />
@@ -469,13 +611,37 @@ function App() {
             <Route
               path="/my-orders"
               element={
-                currentUser?.role === "customer"
-                  ? <MyOrdersPage />
-                  : <Navigate to="/login" replace />
+                currentUser?.role === "customer" ? (
+                  <MyOrdersPage />
+                ) : (
+                  <Navigate to={currentUser ? "/dashboard" : "/login"} replace />
+                )
               }
             />
 
-            <Route path="/services" element={<ServicesPage />} />
+            <Route
+              path="/checkout"
+              element={
+                currentUser?.role === "customer" ? (
+                  <CheckoutPage cart={cart} currentUser={currentUser} onCheckoutStarted={setCartLocked} />
+                ) : (
+                  <Navigate to={currentUser ? "/dashboard" : "/login"} replace />
+                )
+              }
+            />
+
+            <Route
+              path="/payment/result"
+              element={
+                currentUser?.role === "customer" ? (
+                  <PaymentResultPage onPaymentConfirmed={setCart} onPaymentUnlocked={setCartLocked} />
+                ) : (
+                  <Navigate to={currentUser ? "/dashboard" : "/login"} replace />
+                )
+              }
+            />
+
+            <Route path="/services" element={<ServicesPage currentUser={currentUser} />} />
 
             <Route
               path="/login"
@@ -503,6 +669,7 @@ function MyOrdersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState("");
+  const [deleting, setDeleting] = useState("");
 
   async function loadOrders() {
     try {
@@ -520,6 +687,20 @@ function MyOrdersPage() {
   useEffect(() => {
     loadOrders();
   }, []);
+
+  async function deleteOrderFromHistory(order) {
+    if (!["completed", "cancelled", "expired"].includes(order.status)) return;
+    if (!window.confirm("Remove this completed order from your order list? Payment and order records will be retained.")) return;
+    try {
+      setDeleting(order.id);
+      await apiRequest(`/orders/${order.id}`, { method: "DELETE" });
+      await loadOrders();
+    } catch (err) {
+      setError(err.message || "Unable to remove this order.");
+    } finally {
+      setDeleting("");
+    }
+  }
 
   async function submitCancellationRequest(orderId) {
     const reason = (reasons[orderId] || "").trim();
@@ -592,6 +773,14 @@ function MyOrdersPage() {
                   <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
                     Cancellation request: <strong className="capitalize">{request.status}</strong>
                   </p>
+                )}
+
+                {["completed", "cancelled", "expired"].includes(order.status) && (
+                  <div className="mt-4 border-t pt-4">
+                    <button onClick={() => deleteOrderFromHistory(order)} disabled={deleting === order.id} className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-700 disabled:opacity-50">
+                      {deleting === order.id ? "Removing..." : "Delete from My Orders"}
+                    </button>
+                  </div>
                 )}
 
                 {canRequest && (
@@ -2034,7 +2223,7 @@ function ProductCard({ product, addToCart, currentUser }) {
 }
 
 
-function ProductPage({ products, addToCart }) {
+function ProductPage({ products, addToCart, currentUser }) {
   const { id } = useParams();
   const navigate = useNavigate();
 
@@ -2104,23 +2293,32 @@ function ProductPage({ products, addToCart }) {
             </p>
           </div>
 
-          <button
-            disabled={product.stock_qty <= 0}
-            onClick={() => addToCart(product)}
-            className="mt-8 flex w-full items-center justify-center gap-3 rounded-full bg-green-700 px-8 py-4 font-bold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-slate-300 md:w-auto"
-          >
-            <ShoppingBag size={20} />
-            Add to Cart
-          </button>
+          {currentUser?.role === "customer" ? (
+            <button
+              disabled={product.stock_qty <= 0}
+              onClick={() => addToCart(product)}
+              className="mt-8 flex w-full items-center justify-center gap-3 rounded-full bg-green-700 px-8 py-4 font-bold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-slate-300 md:w-auto"
+            >
+              <ShoppingBag size={20} />
+              Add to Cart
+            </button>
+          ) : currentUser ? (
+            <p className="mt-8 text-sm font-semibold text-slate-500">Shopping cart is available to customer accounts.</p>
+          ) : (
+            <Link to="/login" className="mt-8 inline-flex items-center gap-3 rounded-full bg-green-700 px-8 py-4 font-bold text-white hover:bg-green-800">
+              <ShoppingBag size={20} />
+              Sign in to Add to Cart
+            </Link>
+          )}
         </div>
       </div>
     </main>
   );
 }
 
-function CartPage({ cart, updateQuantity, removeFromCart }) {
+function CartPage({ cart, cartLoading, cartError, cartLocked, updateQuantity, removeFromCart }) {
   const subtotal = cart.reduce(
-    (total, item) => total + item.price_centavos * item.quantity,
+    (total, item) => total + Number(item.price_centavos || 0) * item.quantity,
     0
   );
 
@@ -2128,10 +2326,17 @@ function CartPage({ cart, updateQuantity, removeFromCart }) {
     <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-16 lg:px-8">
       <h1 className="text-4xl font-black">Your Shopping Cart</h1>
       <p className="mt-2 text-slate-500">
-        Review the products you've selected.
+        Your cart is saved to your customer account.
       </p>
 
-      {cart.length === 0 ? (
+      {cartLoading ? (
+        <div className="py-24 text-center text-slate-500">Loading your cart...</div>
+      ) : cartError ? (
+        <div className="mt-8 rounded-xl border border-red-200 bg-red-50 p-5 text-red-700">
+          {cartError}
+          <p className="mt-2 text-sm">Please refresh the page and try again.</p>
+        </div>
+      ) : cart.length === 0 ? (
         <div className="py-24 text-center">
           <ShoppingBag size={55} className="mx-auto text-slate-300" />
           <h2 className="mt-5 text-2xl font-bold">Your cart is empty</h2>
@@ -2148,18 +2353,25 @@ function CartPage({ cart, updateQuantity, removeFromCart }) {
       ) : (
         <div className="mt-10 grid gap-10 lg:grid-cols-3">
           <div className="space-y-4 lg:col-span-2">
+            {cartLocked && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                Your cart is temporarily locked because you have a pending Maya payment. Continue to checkout or wait for the payment to expire.
+              </div>
+            )}
             {cart.map((item) => (
               <div
-                key={item.id}
+                key={item.cart_item_id || item.id}
                 className="flex flex-wrap items-center gap-5 rounded-2xl border border-slate-200 p-5"
               >
-                <div className="h-24 w-24 overflow-hidden rounded-xl bg-slate-100">
-                  {item.image_url && (
+                <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-xl bg-slate-100">
+                  {item.image_url ? (
                     <img
                       src={item.image_url}
                       alt={item.name}
-                      className="h-full w-full object-cover"
+                      className="h-full w-full object-contain"
                     />
+                  ) : (
+                    <span className="text-4xl">🚲</span>
                   )}
                 </div>
 
@@ -2168,30 +2380,45 @@ function CartPage({ cart, updateQuantity, removeFromCart }) {
                   <p className="mt-1 text-sm text-green-700">
                     {formatPrice(item.price_centavos)}
                   </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {(item.available_stock_qty ?? item.stock_qty) > 0
+                      ? `${item.available_stock_qty ?? item.stock_qty} currently available`
+                      : "Currently unavailable"}
+                  </p>
                   <div className="mt-3 flex items-center gap-3">
                     <button
                       onClick={() => updateQuantity(item.id, -1)}
-                      className="rounded-lg border p-1.5"
+                      disabled={cartLocked}
+                      className="rounded-lg border p-1.5 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      aria-label={`Decrease ${item.name} quantity`}
                     >
                       <Minus size={15} />
                     </button>
-                    <span className="font-bold">{item.quantity}</span>
+                    <span className="min-w-5 text-center font-bold">{item.quantity}</span>
                     <button
                       onClick={() => updateQuantity(item.id, 1)}
-                      className="rounded-lg border p-1.5"
+                      disabled={cartLocked || item.quantity >= Number(item.available_stock_qty ?? item.stock_qty ?? 0)}
+                      className="rounded-lg border p-1.5 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      aria-label={`Increase ${item.name} quantity`}
                     >
                       <Plus size={15} />
                     </button>
                   </div>
                 </div>
 
-                <button
-                  onClick={() => removeFromCart(item.id)}
-                  className="rounded-lg p-2 text-red-600 hover:bg-red-50"
-                  aria-label="Remove item"
-                >
-                  <Trash2 size={19} />
-                </button>
+                <div className="flex items-center gap-3">
+                  <p className="font-bold">
+                    {formatPrice(Number(item.price_centavos || 0) * item.quantity)}
+                  </p>
+                  <button
+                    onClick={() => removeFromCart(item.id)}
+                    disabled={cartLocked}
+                    className="rounded-lg p-2 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+                    aria-label={`Remove ${item.name}`}
+                  >
+                    <Trash2 size={19} />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -2199,24 +2426,24 @@ function CartPage({ cart, updateQuantity, removeFromCart }) {
           <div className="h-fit rounded-2xl border border-slate-200 p-6">
             <h2 className="text-xl font-black">Order Summary</h2>
             <div className="mt-6 flex justify-between text-sm">
-              <span className="text-slate-500">Subtotal</span>
+              <span className="text-slate-500">Items ({cart.reduce((sum, item) => sum + item.quantity, 0)})</span>
               <span className="font-bold">{formatPrice(subtotal)}</span>
             </div>
             <div className="mt-4 flex justify-between border-t pt-4">
-              <span className="font-bold">Total</span>
+              <span className="font-bold">Subtotal</span>
               <span className="text-xl font-black text-green-700">
                 {formatPrice(subtotal)}
               </span>
             </div>
             <p className="mt-4 text-xs text-slate-400">
-              Checkout and payment integration will be connected next.
+              Delivery fees, if applicable, will be calculated during checkout.
             </p>
-            <button
-              disabled
-              className="mt-6 w-full cursor-not-allowed rounded-full bg-slate-300 px-6 py-4 font-bold text-white"
+            <Link
+              to="/checkout"
+              className="mt-6 block w-full rounded-full bg-green-700 px-6 py-4 text-center font-bold text-white transition hover:bg-green-800"
             >
-              Checkout (Coming Soon)
-            </button>
+              {cartLocked ? "Continue Payment" : "Proceed to Checkout"}
+            </Link>
           </div>
         </div>
       )}
@@ -2279,6 +2506,735 @@ function ServicesPage() {
     </main>
   );
 }
+
+function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
+  const navigate = useNavigate();
+  const [fulfillmentType, setFulfillmentType] = useState("store_pickup");
+  const [shippingName, setShippingName] = useState(currentUser?.full_name || "");
+  const [shippingPhone, setShippingPhone] = useState("");
+  const [shippingAddress, setShippingAddress] = useState("");
+  const [shippingCity, setShippingCity] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [orderId, setOrderId] = useState("");
+  const [idempotencyKey, setIdempotencyKey] = useState(() => {
+    const savedKey = localStorage.getItem("bike_shop_checkout_key");
+    if (savedKey) return savedKey;
+    const newKey = `bike-shop-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    localStorage.setItem("bike_shop_checkout_key", newKey);
+    return newKey;
+  });
+
+  useEffect(() => {
+    let active = true;
+    apiRequest("/orders?status=pending_payment&limit=10")
+      .then((result) => {
+        if (!active) return;
+        const pendingOrder = (result.data || []).find(
+          (order) => order.expires_at && new Date(order.expires_at).getTime() > Date.now()
+        );
+        if (!pendingOrder) return;
+        setOrderId(pendingOrder.id);
+        setFulfillmentType(pendingOrder.fulfillment_type || "store_pickup");
+        setShippingName(pendingOrder.shipping_name || currentUser?.full_name || "");
+        setShippingPhone(pendingOrder.shipping_phone || "");
+        setShippingAddress(pendingOrder.shipping_address || "");
+        setShippingCity(pendingOrder.shipping_city || "");
+        onCheckoutStarted(true);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [currentUser?.full_name, onCheckoutStarted]);
+
+  const subtotal = cart.reduce(
+    (total, item) => total + Number(item.price_centavos || 0) * item.quantity,
+    0
+  );
+
+  async function handleCheckout(event) {
+    event.preventDefault();
+    setLoading(true);
+    setError("");
+
+    try {
+      let activeOrderId = orderId;
+
+      if (!activeOrderId) {
+        const orderResponse = await apiRequest("/orders/checkout", {
+          method: "POST",
+          body: JSON.stringify({
+            fulfillment_type: fulfillmentType,
+            shipping_fee_centavos: 0,
+            idempotency_key: idempotencyKey,
+            ...(fulfillmentType === "delivery"
+              ? {
+                  shipping_name: shippingName.trim(),
+                  shipping_phone: shippingPhone.trim(),
+                  shipping_address: shippingAddress.trim(),
+                  shipping_city: shippingCity.trim(),
+                }
+              : {}),
+          }),
+        });
+
+        activeOrderId = orderResponse.data?.order_id;
+        if (!activeOrderId) {
+          throw new Error("The order was created, but no order number was returned.");
+        }
+        setOrderId(activeOrderId);
+      }
+
+      onCheckoutStarted(true);
+      const paymentResponse = await apiRequest(
+        `/payments/orders/${activeOrderId}/checkout`,
+        { method: "POST" }
+      );
+
+      const checkoutUrl = paymentResponse.data?.checkout_url;
+      if (!checkoutUrl) {
+        throw new Error("Maya did not return a checkout link. Please try again.");
+      }
+
+      window.location.assign(checkoutUrl);
+    } catch (err) {
+      const message = err.message || "Unable to start checkout. Please try again.";
+      if (message.toLowerCase().includes("expired")) {
+        const newKey = `bike-shop-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        localStorage.setItem("bike_shop_checkout_key", newKey);
+        setIdempotencyKey(newKey);
+        setOrderId("");
+        onCheckoutStarted(false);
+        setError("Your previous checkout expired. Your cart is still saved. Click Proceed to Maya Checkout to create a new order.");
+      } else {
+        setError(message);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (cart.length === 0 && !orderId) {
+    return (
+      <main className="mx-auto min-h-[60vh] max-w-3xl px-6 py-20 text-center">
+        <h1 className="text-3xl font-black">Your cart is empty</h1>
+        <p className="mt-3 text-slate-500">Add products before checking out.</p>
+        <Link to="/shop" className="mt-6 inline-flex rounded-full bg-green-700 px-7 py-3 font-bold text-white">
+          Browse Products
+        </Link>
+      </main>
+    );
+  }
+
+  return (
+    <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-12 lg:px-8">
+      <button
+        type="button"
+        onClick={() => navigate("/cart")}
+        className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-green-700"
+      >
+        <ArrowLeft size={17} /> Back to Cart
+      </button>
+
+      <h1 className="text-4xl font-black">Checkout</h1>
+      <p className="mt-2 text-slate-500">Choose how you want to receive your order.</p>
+
+      <form onSubmit={handleCheckout} className="mt-8 grid gap-8 lg:grid-cols-[1fr_380px]">
+        <div className="space-y-6">
+          <section className="rounded-2xl border border-slate-200 p-6">
+            <h2 className="text-xl font-black">Fulfillment Method</h2>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <label className={`cursor-pointer rounded-xl border p-4 ${fulfillmentType === "store_pickup" ? "border-green-700 bg-green-50" : "border-slate-200"}`}>
+                <input
+                  type="radio"
+                  name="fulfillment"
+                  value="store_pickup"
+                  checked={fulfillmentType === "store_pickup"}
+                  disabled={Boolean(orderId)}
+                  onChange={() => setFulfillmentType("store_pickup")}
+                  className="mr-2 accent-green-700"
+                />
+                <span className="font-bold">Store Pickup</span>
+                <p className="mt-2 text-sm text-slate-500">Pick up your order at the shop.</p>
+              </label>
+              <label className={`cursor-pointer rounded-xl border p-4 ${fulfillmentType === "delivery" ? "border-green-700 bg-green-50" : "border-slate-200"}`}>
+                <input
+                  type="radio"
+                  name="fulfillment"
+                  value="delivery"
+                  checked={fulfillmentType === "delivery"}
+                  disabled={Boolean(orderId)}
+                  onChange={() => setFulfillmentType("delivery")}
+                  className="mr-2 accent-green-700"
+                />
+                <span className="font-bold">Delivery</span>
+                <p className="mt-2 text-sm text-slate-500">Have your order delivered to your address.</p>
+              </label>
+            </div>
+          </section>
+
+          {fulfillmentType === "delivery" && (
+            <section className="rounded-2xl border border-slate-200 p-6">
+              <h2 className="text-xl font-black">Delivery Details</h2>
+              <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                <label className="text-sm font-semibold text-slate-700">
+                  Full Name
+                  <input
+                    value={shippingName}
+                    disabled={Boolean(orderId)}
+                    onChange={(event) => setShippingName(event.target.value)}
+                    required
+                    minLength={2}
+                    maxLength={120}
+                    className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-700"
+                    placeholder="Your full name"
+                  />
+                </label>
+                <label className="text-sm font-semibold text-slate-700">
+                  Contact Number
+                  <input
+                    value={shippingPhone}
+                    disabled={Boolean(orderId)}
+                    onChange={(event) => setShippingPhone(event.target.value)}
+                    required
+                    minLength={7}
+                    maxLength={30}
+                    className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-700"
+                    placeholder="09XX XXX XXXX"
+                  />
+                </label>
+                <label className="text-sm font-semibold text-slate-700 sm:col-span-2">
+                  Complete Address
+                  <textarea
+                    value={shippingAddress}
+                    disabled={Boolean(orderId)}
+                    onChange={(event) => setShippingAddress(event.target.value)}
+                    required
+                    minLength={5}
+                    maxLength={300}
+                    rows={3}
+                    className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-700"
+                    placeholder="House number, street, barangay"
+                  />
+                </label>
+                <label className="text-sm font-semibold text-slate-700 sm:col-span-2">
+                  City / Municipality
+                  <input
+                    value={shippingCity}
+                    disabled={Boolean(orderId)}
+                    onChange={(event) => setShippingCity(event.target.value)}
+                    required
+                    minLength={2}
+                    maxLength={100}
+                    className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-700"
+                    placeholder="City or municipality"
+                  />
+                </label>
+              </div>
+            </section>
+          )}
+
+          {error && (
+            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+              {error}
+            </div>
+          )}
+        </div>
+
+        <aside className="h-fit rounded-2xl border border-slate-200 p-6">
+          <h2 className="text-xl font-black">Order Summary</h2>
+          <div className="mt-5 space-y-4">
+            {cart.map((item) => (
+              <div key={item.id} className="flex justify-between gap-4 text-sm">
+                <div>
+                  <p className="font-semibold">{item.name}</p>
+                  <p className="text-slate-500">Qty: {item.quantity}</p>
+                </div>
+                <p className="font-bold">{formatPrice(Number(item.price_centavos || 0) * item.quantity)}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-5 space-y-3 border-t pt-5 text-sm">
+            <div className="flex justify-between">
+              <span className="text-slate-500">Subtotal</span>
+              <span className="font-bold">{formatPrice(subtotal)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Delivery Fee</span>
+              <span className="font-bold">{formatPrice(0)}</span>
+            </div>
+            <div className="flex justify-between border-t pt-4">
+              <span className="font-bold">Total</span>
+              <span className="text-xl font-black text-green-700">{formatPrice(subtotal)}</span>
+            </div>
+          </div>
+          <button
+            type="submit"
+            disabled={loading || (!orderId && cart.length === 0)}
+            className="mt-6 w-full rounded-full bg-green-700 px-6 py-4 font-bold text-white transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {loading ? "Connecting to Maya..." : orderId ? "Retry Maya Checkout" : "Proceed to Maya Checkout"}
+          </button>
+          <p className="mt-3 text-center text-xs text-slate-400">
+            Your order is reserved for 30 minutes while payment is pending.
+          </p>
+        </aside>
+      </form>
+    </main>
+  );
+}
+
+
+function PaymentResultPage({ onPaymentConfirmed, onPaymentUnlocked }) {
+  const navigate = useNavigate();
+  const params = new URLSearchParams(window.location.search);
+  const orderId = params.get("orderId");
+  const mayaStatus = params.get("status") || "";
+  const [order, setOrder] = useState(null);
+  const [loading, setLoading] = useState(Boolean(orderId));
+  const [error, setError] = useState(
+    orderId ? "" : "The payment return link is missing its order number."
+  );
+  const [refreshCount, setRefreshCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+
+    if (!orderId) {
+      return () => {
+        active = false;
+      };
+    }
+
+    const requestId = window.setTimeout(() => {
+      setLoading(true);
+      setError("");
+      apiRequest(`/orders/${orderId}`)
+      .then((result) => {
+        if (!active) return;
+        setOrder(result.data);
+        if (result.data?.status === "paid") {
+          localStorage.removeItem("bike_shop_checkout_key");
+          onPaymentConfirmed([]);
+          onPaymentUnlocked(false);
+        } else if (["cancelled", "expired"].includes(result.data?.status)) {
+          localStorage.removeItem("bike_shop_checkout_key");
+          onPaymentUnlocked(false);
+        }
+      })
+      .catch((err) => {
+        if (active) setError(err.message || "Unable to retrieve your order.");
+      })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    }, 0);
+
+    return () => {
+      active = false;
+      window.clearTimeout(requestId);
+    };
+  }, [orderId, refreshCount, onPaymentConfirmed, onPaymentUnlocked]);
+
+  const paid = order?.status === "paid";
+  const failed = ["cancelled", "expired"].includes(order?.status);
+
+  return (
+    <main className="mx-auto min-h-[70vh] max-w-3xl px-6 py-20 text-center">
+      {loading ? (
+        <div className="py-16">
+          <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-slate-200 border-t-green-700" />
+          <p className="mt-5 font-semibold text-slate-600">Checking your payment...</p>
+        </div>
+      ) : error ? (
+        <>
+          <h1 className="text-3xl font-black text-red-700">Unable to verify payment</h1>
+          <p className="mt-3 text-slate-500">{error}</p>
+          <button onClick={() => setRefreshCount((value) => value + 1)} className="mt-6 rounded-full bg-green-700 px-7 py-3 font-bold text-white">Try Again</button>
+        </>
+      ) : paid ? (
+        <>
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-green-100 text-4xl text-green-700">✓</div>
+          <h1 className="mt-6 text-3xl font-black">Payment Successful!</h1>
+          <p className="mt-3 text-slate-500">Your payment has been confirmed by Maya.</p>
+          <div className="mt-8 rounded-2xl border border-slate-200 p-6 text-left">
+            <p className="text-sm text-slate-500">Order Number</p>
+            <p className="mt-1 break-all font-bold">{order.order_number || order.id}</p>
+            <p className="mt-4 text-sm text-slate-500">Total Paid</p>
+            <p className="mt-1 text-2xl font-black text-green-700">{formatPrice(order.total_centavos)}</p>
+          </div>
+          <button onClick={() => navigate("/shop")} className="mt-7 rounded-full bg-green-700 px-8 py-3 font-bold text-white">Continue Shopping</button>
+        </>
+      ) : failed ? (
+        <>
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-red-100 text-4xl text-red-700">×</div>
+          <h1 className="mt-6 text-3xl font-black">Payment Not Completed</h1>
+          <p className="mt-3 text-slate-500">Your order was not paid. Your cart items are still available.</p>
+          <button onClick={() => navigate("/checkout")} className="mt-7 rounded-full bg-green-700 px-8 py-3 font-bold text-white">Try Checkout Again</button>
+        </>
+      ) : (
+        <>
+          <h1 className="text-3xl font-black">Payment Is Being Verified</h1>
+          <p className="mt-3 text-slate-500">
+            {mayaStatus === "success"
+              ? "Maya returned a successful payment response. We're waiting for the verified webhook confirmation."
+              : "We're waiting for Maya to confirm the final payment result. Please do not pay again yet."}
+          </p>
+          <p className="mt-3 text-sm text-slate-400">Order: {order?.order_number || order?.id || orderId}</p>
+          <button onClick={() => setRefreshCount((value) => value + 1)} className="mt-7 rounded-full bg-green-700 px-8 py-3 font-bold text-white">Refresh Payment Status</button>
+        </>
+      )}
+    </main>
+  );
+}
+
+
+function MyRepairsPage() {
+  const [bookings, setBookings] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [updating, setUpdating] = useState("");
+  const [deleting, setDeleting] = useState("");
+
+  async function loadRepairs() {
+    try {
+      setLoading(true);
+      setError("");
+      const result = await apiRequest("/bookings?limit=100");
+      setBookings(result.data || []);
+    } catch (err) {
+      setError(err.message || "Unable to load your repair bookings.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    const requestId = window.setTimeout(() => {
+      loadRepairs();
+    }, 0);
+    return () => window.clearTimeout(requestId);
+  }, []);
+
+  async function cancelRepair(booking) {
+    if (!window.confirm("Are you sure you want to cancel this repair booking?")) return;
+
+    try {
+      setUpdating(booking.id);
+      await apiRequest(`/bookings/${booking.id}/cancel`, { method: "PATCH" });
+      window.alert("Repair booking cancelled.");
+      await loadRepairs();
+    } catch (err) {
+      window.alert(err.message || "Unable to cancel this repair booking.");
+      await loadRepairs();
+    } finally {
+      setUpdating("");
+    }
+  }
+
+  async function deleteRepairFromHistory(booking) {
+    if (!["completed", "cancelled", "expired"].includes(booking.status)) return;
+    if (!window.confirm("Remove this completed repair booking from your list? Its booking history will be retained.")) return;
+    try {
+      setDeleting(booking.id);
+      await apiRequest(`/bookings/${booking.id}`, { method: "DELETE" });
+      await loadRepairs();
+    } catch (err) {
+      setError(err.message || "Unable to remove this repair booking.");
+    } finally {
+      setDeleting("");
+    }
+  }
+
+  function repairStatusLabel(status) {
+    return String(status || "unknown").replaceAll("_", " ");
+  }
+
+  return (
+    <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-12 lg:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-sm font-bold uppercase tracking-widest text-green-700">Service tracking</p>
+          <h1 className="mt-2 text-4xl font-black">My Repairs</h1>
+          <p className="mt-2 text-slate-500">Follow your bike repair from booking to pickup.</p>
+        </div>
+        <button onClick={loadRepairs} disabled={loading} className="rounded-full border border-slate-200 px-5 py-3 text-sm font-bold hover:bg-slate-50 disabled:opacity-50">
+          {loading ? "Refreshing..." : "Refresh"}
+        </button>
+      </div>
+
+      {loading ? (
+        <p className="py-20 text-center text-slate-500">Loading repair bookings...</p>
+      ) : error ? (
+        <div className="mt-8 rounded-xl border border-red-200 bg-red-50 p-5 text-red-700">{error}</div>
+      ) : bookings.length === 0 ? (
+        <div className="py-24 text-center">
+          <Wrench size={55} className="mx-auto text-slate-300" />
+          <h2 className="mt-5 text-2xl font-bold">No repair bookings yet</h2>
+          <p className="mt-2 text-slate-500">Book a repair appointment when your bike needs attention.</p>
+          <Link to="/services" className="mt-6 inline-flex rounded-full bg-green-700 px-7 py-3 font-bold text-white">Book a Repair</Link>
+        </div>
+      ) : (
+        <div className="mt-8 space-y-5">
+          {bookings.map((booking) => (
+            <article key={booking.id} className="rounded-2xl border border-slate-200 p-6">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-black">{booking.service_slots?.service_types?.name || "Bike Repair"}</h2>
+                  <p className="mt-1 text-sm text-slate-500">Appointment: {booking.service_slots?.starts_at ? new Date(booking.service_slots.starts_at).toLocaleString() : "Not available"}</p>
+                </div>
+                <span className={`rounded-full px-4 py-2 text-sm font-bold capitalize ${["completed"].includes(booking.status) ? "bg-green-100 text-green-800" : ["cancelled","expired"].includes(booking.status) ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"}`}>
+                  {repairStatusLabel(booking.status)}
+                </span>
+              </div>
+
+              <div className="mt-5 grid gap-4 rounded-xl bg-slate-50 p-4 sm:grid-cols-2">
+                <div>
+                  <p className="text-xs font-bold uppercase text-slate-500">Bike Details</p>
+                  <p className="mt-1 font-semibold">{booking.bike_description || booking.bikes?.nickname || "Not provided"}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-bold uppercase text-slate-500">Repair Problem</p>
+                  <p className="mt-1 font-semibold">{booking.problem_description || "Not provided"}</p>
+                </div>
+              </div>
+
+              {booking.final_cost_centavos !== null && booking.final_cost_centavos !== undefined && (
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4">
+                  <div>
+                    <p className="text-xs font-bold uppercase text-slate-500">Final Repair Cost</p>
+                    <p className="mt-1 text-2xl font-black text-green-700">{formatPrice(booking.final_cost_centavos)}</p>
+                  </div>
+                  <span className={`rounded-full px-4 py-2 text-sm font-bold ${booking.payment_status === "paid" ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"}`}>
+                    {booking.payment_status === "paid" ? "Paid" : "Pay at Shop"}
+                  </span>
+                </div>
+              )}
+
+              {(booking.booking_status_history || []).length > 0 && (
+                <div className="mt-5 rounded-xl bg-slate-50 p-4">
+                  <p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">Repair Updates</p>
+                  <div className="space-y-2">
+                    {[...(booking.booking_status_history || [])]
+                      .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+                      .map((entry) => (
+                        <div key={entry.id} className="flex flex-wrap justify-between gap-2 text-sm">
+                          <span className="font-semibold capitalize">{String(entry.to_status).replaceAll("_", " ")}</span>
+                          <span className="text-slate-500">{new Date(entry.created_at).toLocaleString()}</span>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
+
+              {["completed", "cancelled", "expired"].includes(booking.status) && (
+                <button onClick={() => deleteRepairFromHistory(booking)} disabled={deleting === booking.id} className="mt-5 ml-2 rounded-full border border-red-200 px-5 py-2.5 text-sm font-bold text-red-600 hover:bg-red-50 disabled:opacity-50">
+                  {deleting === booking.id ? "Removing..." : "Delete Booking"}
+                </button>
+              )}
+
+              {["pending", "confirmed"].includes(booking.status) && (
+                <button
+                  onClick={() => cancelRepair(booking)}
+                  disabled={updating === booking.id}
+                  className="mt-5 rounded-full border border-red-200 px-5 py-2.5 text-sm font-bold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                >
+                  {updating === booking.id ? "Cancelling..." : "Cancel Booking"}
+                </button>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+    </main>
+  );
+}
+
+
+function ServicesPage({ currentUser }) {
+  const [services, setServices] = useState([]);
+  const [slots, setSlots] = useState([]);
+  const [serviceId, setServiceId] = useState("");
+  const [appointmentDate, setAppointmentDate] = useState(new Date().toISOString().slice(0, 10));
+  const [selectedSlotId, setSelectedSlotId] = useState("");
+  const [bikeDescription, setBikeDescription] = useState("");
+  const [problemDescription, setProblemDescription] = useState("");
+  const [loadingServices, setLoadingServices] = useState(true);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    apiRequest("/bookings/services")
+      .then((result) => {
+        if (!active) return;
+        const availableServices = result.data || [];
+        setServices(availableServices);
+        if (availableServices.length) setServiceId(String(availableServices[0].id));
+      })
+      .catch((err) => {
+        if (active) setError(err.message || "Unable to load repair services.");
+      })
+      .finally(() => {
+        if (active) setLoadingServices(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!serviceId || !appointmentDate) {
+      return () => { active = false; };
+    }
+
+    const dayStart = new Date(`${appointmentDate}T00:00:00`);
+    const now = new Date();
+    const from = dayStart > now ? dayStart : now;
+    const to = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+
+    const requestId = window.setTimeout(() => {
+      setLoadingSlots(true);
+      setSelectedSlotId("");
+      apiRequest(`/bookings/slots?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}&service_type_id=${encodeURIComponent(serviceId)}`)
+      .then((result) => {
+        if (!active) return;
+        const availableSlots = result.data || [];
+        setSlots(availableSlots);
+        if (availableSlots.length) setSelectedSlotId(availableSlots[0].id);
+      })
+      .catch((err) => {
+        if (active) setError(err.message || "Unable to load appointment times.");
+      })
+      .finally(() => {
+        if (active) setLoadingSlots(false);
+      });
+    }, 0);
+
+    return () => {
+      active = false;
+      window.clearTimeout(requestId);
+    };
+  }, [serviceId, appointmentDate]);
+
+  async function submitBooking(event) {
+    event.preventDefault();
+    setError("");
+    setSuccess("");
+
+    if (!currentUser || currentUser.role !== "customer") {
+      setError("Please sign in with a customer account to book a repair.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await apiRequest("/bookings", {
+        method: "POST",
+        body: JSON.stringify({
+          slot_id: selectedSlotId,
+          bike_description: bikeDescription.trim(),
+          problem_description: problemDescription.trim(),
+          bike_id: null,
+        }),
+      });
+      setSuccess("Your repair request was submitted. You can track it in My Repairs.");
+      setBikeDescription("");
+      setProblemDescription("");
+      setSelectedSlotId("");
+      window.location.assign("/my-repairs");
+    } catch (err) {
+      setError(err.message || "Unable to submit your repair booking.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const selectedService = services.find((service) => String(service.id) === serviceId);
+
+  return (
+    <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-14 lg:px-8">
+      <div className="text-center">
+        <p className="text-sm font-bold uppercase tracking-widest text-green-700">More than just a bike shop</p>
+        <h1 className="mt-2 text-4xl font-black">Bike Repair Services</h1>
+        <p className="mt-3 text-slate-500">Tell us what your bike needs and choose an available appointment.</p>
+      </div>
+
+      <div className="mx-auto mt-10 max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <h2 className="text-2xl font-black">Book a Repair</h2>
+        {!currentUser ? (
+          <div className="mt-5 rounded-xl bg-green-50 p-5 text-center">
+            <p className="font-semibold text-slate-700">Sign in or create a customer account to book a repair.</p>
+            <Link to="/login" className="mt-4 inline-flex rounded-full bg-green-700 px-6 py-3 font-bold text-white">Sign In / Register</Link>
+          </div>
+        ) : currentUser.role !== "customer" ? (
+          <p className="mt-5 rounded-xl bg-slate-50 p-5 text-slate-600">Repair appointments can only be submitted by customer accounts.</p>
+        ) : (
+          <form onSubmit={submitBooking} className="mt-6 space-y-5">
+            <label className="block text-sm font-semibold text-slate-700">
+              Repair Service
+              <select value={serviceId} onChange={(event) => setServiceId(event.target.value)} required disabled={loadingServices || !services.length} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-green-700">
+                {services.map((service) => <option key={service.id} value={service.id}>{service.name} — {formatPrice(service.price_centavos)} estimated</option>)}
+              </select>
+            </label>
+
+            <label className="block text-sm font-semibold text-slate-700">
+              Preferred Date
+              <input type="date" value={appointmentDate} min={new Date().toISOString().slice(0, 10)} onChange={(event) => setAppointmentDate(event.target.value)} required className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-green-700" />
+            </label>
+
+            <label className="block text-sm font-semibold text-slate-700">
+              Available Appointment Time
+              <select value={selectedSlotId} onChange={(event) => setSelectedSlotId(event.target.value)} required disabled={loadingSlots || !slots.length} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-green-700">
+                <option value="">{loadingSlots ? "Loading times..." : slots.length ? "Select a time" : "No available times for this date"}</option>
+                {slots.map((slot) => <option key={slot.id} value={slot.id}>{new Date(slot.starts_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</option>)}
+              </select>
+              {!loadingSlots && !slots.length && <p className="mt-2 text-xs text-slate-500">Choose another date to see available appointments.</p>}
+            </label>
+
+            <label className="block text-sm font-semibold text-slate-700">
+              Bike Details
+              <input value={bikeDescription} onChange={(event) => setBikeDescription(event.target.value)} required minLength={3} maxLength={180} placeholder="Example: Mountain bike, 29-inch, Shimano hydraulic brakes" className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-700" />
+            </label>
+
+            <label className="block text-sm font-semibold text-slate-700">
+              Describe the Problem
+              <textarea value={problemDescription} onChange={(event) => setProblemDescription(event.target.value)} required minLength={10} maxLength={1000} rows={4} placeholder="Tell us what is wrong with your bike..." className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-700" />
+            </label>
+
+            {selectedService && <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Estimated service price: <strong>{formatPrice(selectedService.price_centavos)}</strong>. The mechanic will confirm the final repair cost after inspection.</p>}
+            {error && <p className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
+            {success && <p className="rounded-xl bg-green-50 p-4 text-sm text-green-700">{success}</p>}
+
+            <button type="submit" disabled={submitting || loadingSlots || !selectedSlotId || !bikeDescription.trim() || problemDescription.trim().length < 10} className="w-full rounded-full bg-green-700 px-6 py-4 font-bold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50">
+              {submitting ? "Submitting Booking..." : "Submit Repair Booking"}
+            </button>
+            <p className="text-center text-xs text-slate-400">Your booking starts as Pending. You can track updates in My Repairs. Payment is collected at the shop when the repair is ready.</p>
+          </form>
+        )}
+      </div>
+
+      <div className="mt-12 grid gap-6 md:grid-cols-3">
+        <div className="rounded-2xl border border-slate-200 p-7">
+          <div className="inline-flex rounded-xl bg-green-100 p-4 text-green-700"><Wrench size={28} /></div>
+          <h2 className="mt-5 text-xl font-bold">Bike Maintenance</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-500">Professional repair and maintenance services for your bicycle.</p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 p-7">
+          <div className="inline-flex rounded-xl bg-green-100 p-4 text-green-700"><ShieldCheck size={28} /></div>
+          <h2 className="mt-5 text-xl font-bold">Trusted Products</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-500">Find the parts and accessories you need for your next ride.</p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 p-7">
+          <div className="inline-flex rounded-xl bg-green-100 p-4 text-green-700"><Truck size={28} /></div>
+          <h2 className="mt-5 text-xl font-bold">Easy Pickup</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-500">Book a repair and pick up your bike when the work is complete.</p>
+        </div>
+      </div>
+    </main>
+  );
+}
+
 
 function NotFoundPage() {
   return (
