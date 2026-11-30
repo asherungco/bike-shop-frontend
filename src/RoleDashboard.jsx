@@ -8,12 +8,12 @@ const money = (centavos) =>
 
 const dateTime = (value) => value ? new Date(value).toLocaleString() : "Not available";
 
-function Panel({ id, title, description, children }) {
+function Panel({ id, title, children, activeSection }) {
+  if (activeSection !== id) return null;
   return (
-    <section id={id} className="scroll-mt-8 mt-6 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
+    <section id={id} className="mt-6 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
       <div className="mb-5">
         <h2 className="text-xl font-black text-slate-900">{title}</h2>
-        {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
       </div>
       {children}
     </section>
@@ -40,6 +40,7 @@ export default function RoleDashboard({ currentUser }) {
   const [busy, setBusy] = useState("");
   const [costs, setCosts] = useState({});
   const [staffForm, setStaffForm] = useState({ full_name: "", email: "", password: "", role: "employee" });
+  const [activeSection, setActiveSection] = useState("overview");
 
   async function loadDashboard() {
     setLoading(true);
@@ -160,10 +161,26 @@ export default function RoleDashboard({ currentUser }) {
 
   const title = role === "admin" ? "Admin Dashboard" : role === "employee" ? "Staff Workspace" : "Mechanic Workspace";
   const navigation = role === "admin"
-    ? [{ id: "overview", label: "Overview" }, { id: "orders", label: "Customer Orders" }, { id: "bookings", label: "Repair Bookings" }, { id: "inventory", label: "Inventory" }, { id: "staff", label: "Staff Management" }, { id: "cancellations", label: "Cancellations" }]
+    ? [
+        { id: "overview", label: "Overview", category: "Workspace" },
+        { id: "orders", label: "Customer Orders", category: "Sales" },
+        { id: "bookings", label: "Repair Bookings", category: "Service" },
+        { id: "inventory", label: "Inventory", category: "Stock" },
+        { id: "staff", label: "Staff Management", category: "Administration" },
+        { id: "cancellations", label: "Cancellations", category: "Administration" },
+      ]
     : role === "employee"
-      ? [{ id: "overview", label: "Overview" }, { id: "orders", label: "Customer Orders" }, { id: "bookings", label: "Repair Bookings" }, { id: "inventory", label: "Inventory" }]
-      : [{ id: "overview", label: "Overview" }, { id: "repairs", label: "Repair Workspace" }, { id: "inventory", label: "Inventory" }];
+      ? [
+          { id: "overview", label: "Overview", category: "Workspace" },
+          { id: "orders", label: "Customer Orders", category: "Sales" },
+          { id: "bookings", label: "Repair Bookings", category: "Service" },
+          { id: "inventory", label: "Inventory", category: "Stock" },
+        ]
+      : [
+          { id: "overview", label: "Overview", category: "Workspace" },
+          { id: "repairs", label: "Repair Workspace", category: "Service" },
+          { id: "inventory", label: "Inventory", category: "Stock" },
+        ];
 
   if (loading) {
     return <main className="min-h-[65vh] bg-slate-100 px-6 py-16"><div className="mx-auto max-w-7xl text-slate-600">Loading {title.toLowerCase()}...</div></main>;
@@ -182,21 +199,30 @@ export default function RoleDashboard({ currentUser }) {
             <p className="mt-2 font-semibold">{currentUser.full_name || currentUser.email}</p>
             <span className="mt-1 inline-flex rounded-full bg-emerald-400/15 px-2.5 py-1 text-xs font-bold capitalize text-emerald-300">{role}</span>
           </div>
-          <nav className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-1" aria-label="Dashboard sections">
+          <nav className="mt-6 space-y-5" aria-label="Dashboard sections">
             {navigation.map((item, index) => (
-              <a key={item.id} href={`#${item.id}`} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white">
-                <span className="w-5 text-center text-xs font-black text-emerald-400">{String(index + 1).padStart(2, "0")}</span>{item.label}
-              </a>
+              <div key={item.id}>
+                {(index === 0 || navigation[index - 1].category !== item.category) && (
+                  <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">{item.category}</p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setActiveSection(item.id)}
+                  aria-current={activeSection === item.id ? "page" : undefined}
+                  className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold transition ${activeSection === item.id ? "bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-950/20" : "text-slate-300 hover:bg-white/10 hover:text-white"}`}
+                >
+                  <span className={`w-5 text-center text-xs font-black ${activeSection === item.id ? "text-slate-950" : "text-emerald-400"}`}>{String(index + 1).padStart(2, "0")}</span>
+                  {item.label}
+                </button>
+              </div>
             ))}
           </nav>
-          <p className="mt-7 hidden border-t border-white/10 pt-4 text-xs leading-5 text-slate-500 lg:block">Use the sections to move between your daily tasks. Access is based on your account role.</p>
         </aside>
         <div className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div>
             <p className="text-xs font-black uppercase tracking-[0.2em] text-green-700">Bike Shop</p>
             <h1 className="mt-1 text-3xl font-black text-slate-900">{title}</h1>
-            <p className="mt-2 text-slate-600">Welcome, {currentUser.full_name || currentUser.email}</p>
           </div>
           <button onClick={loadDashboard} className="rounded-lg bg-green-700 px-5 py-3 font-bold text-white hover:bg-green-800">Refresh Dashboard</button>
         </div>
@@ -205,7 +231,7 @@ export default function RoleDashboard({ currentUser }) {
 
         {role === "admin" && (
           <>
-            <div id="overview" className="mt-6 grid scroll-mt-8 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div id="overview" hidden={activeSection !== "overview"} className="mt-6 grid scroll-mt-8 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {[
                 ["Staff Accounts", staff.length],
                 ["Inventory Products", inventory.length],
@@ -214,7 +240,7 @@ export default function RoleDashboard({ currentUser }) {
               ].map(([label, value]) => <div key={label} className="rounded-xl bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-3xl font-black">{value}</p></div>)}
             </div>
 
-            <Panel id="orders" title="Customer Orders" description="Administrator overview of customer purchases and fulfillment progress.">
+            <Panel id="orders" activeSection={activeSection} title="Customer Orders" description="Administrator overview of customer purchases and fulfillment progress.">
               {orders.length === 0 ? <Empty>No customer orders found.</Empty> : <div className="space-y-3">{orders.map((order) => {
                 const next = order.status === "paid" ? "processing" : order.status === "processing" ? "ready" : order.status === "ready" ? "completed" : null;
                 const label = next === "processing" ? "Start Processing" : next === "ready" ? "Mark Ready" : next === "completed" ? "Complete Order" : "";
@@ -225,7 +251,7 @@ export default function RoleDashboard({ currentUser }) {
               })}</div>}
             </Panel>
 
-            <Panel id="bookings" title="Repair Bookings" description="Administrator overview of repair appointments and front-desk actions.">
+            <Panel id="bookings" activeSection={activeSection} title="Repair Bookings" description="Administrator overview of repair appointments and front-desk actions.">
               {bookings.length === 0 ? <Empty>No repair bookings found.</Empty> : <div className="space-y-3">{bookings.map((booking) => {
                 const canConfirm = ["held", "pending"].includes(booking.status);
                 const canCancel = ["held", "pending", "confirmed"].includes(booking.status);
@@ -240,7 +266,7 @@ export default function RoleDashboard({ currentUser }) {
               })}</div>}
             </Panel>
 
-            <Panel id="staff" title="Staff Management" description="Create employee and mechanic accounts, and manage existing staff roles.">
+            <Panel id="staff" activeSection={activeSection} title="Staff Management" description="Create employee and mechanic accounts, and manage existing staff roles.">
               <form onSubmit={createStaff} className="grid gap-3 rounded-xl bg-slate-50 p-4 md:grid-cols-2">
                 <input required minLength={2} placeholder="Full name" value={staffForm.full_name} onChange={(e) => setStaffForm({ ...staffForm, full_name: e.target.value })} className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm" />
                 <input required type="email" placeholder="Email address" value={staffForm.email} onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })} className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm" />
@@ -266,7 +292,7 @@ export default function RoleDashboard({ currentUser }) {
               )}
             </Panel>
 
-            <Panel id="cancellations" title="Cancellation Requests" description="Only administrators can approve or reject customer cancellation requests.">
+            <Panel id="cancellations" activeSection={activeSection} title="Cancellation Requests" description="Only administrators can approve or reject customer cancellation requests.">
               {requests.length === 0 ? <Empty>No pending cancellation requests.</Empty> : <div className="space-y-4">{requests.map((request) => <article key={request.id} className="rounded-xl border border-slate-200 p-4">
                 <div className="flex flex-wrap justify-between gap-2"><div><p className="font-bold">Order #{String(request.order_id).slice(0, 8).toUpperCase()}</p><p className="text-sm text-slate-500">{request.users?.full_name || "Customer"} · {request.users?.email || ""}</p></div><Status>pending</Status></div>
                 <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm">{request.reason}</p>
@@ -281,10 +307,10 @@ export default function RoleDashboard({ currentUser }) {
 
         {role === "employee" && (
           <>
-            <div id="overview" className="mt-6 grid scroll-mt-8 gap-4 sm:grid-cols-3">
+            <div id="overview" hidden={activeSection !== "overview"} className="mt-6 grid scroll-mt-8 gap-4 sm:grid-cols-3">
               {[["Orders", orders.length], ["Repair Bookings", bookings.length], ["Repairs Ready for Payment", bookings.filter((b) => b.status === "ready_for_pickup").length]].map(([label, value]) => <div key={label} className="rounded-xl bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-3xl font-black">{value}</p></div>)}
             </div>
-            <Panel id="orders" title="Customer Orders" description="Process paid online orders and update fulfillment status.">
+            <Panel id="orders" activeSection={activeSection} title="Customer Orders" description="Process paid online orders and update fulfillment status.">
               {orders.length === 0 ? <Empty>No customer orders found.</Empty> : <div className="space-y-4">{orders.map((order) => {
                 const next = order.status === "paid" ? "processing" : order.status === "processing" ? "ready" : order.status === "ready" ? "completed" : null;
                 const label = next === "processing" ? "Start Processing" : next === "ready" ? "Mark Ready" : next === "completed" ? "Complete Order" : "";
@@ -295,7 +321,7 @@ export default function RoleDashboard({ currentUser }) {
                 </article>;
               })}</div>}
             </Panel>
-            <Panel id="bookings" title="Repair Booking Desk" description="Confirm appointments, cancel bookings when necessary, and record payment after the mechanic marks a repair ready.">
+            <Panel id="bookings" activeSection={activeSection} title="Repair Booking Desk" description="Confirm appointments, cancel bookings when necessary, and record payment after the mechanic marks a repair ready.">
               {bookings.length === 0 ? <Empty>No repair bookings found.</Empty> : <div className="space-y-4">{bookings.map((booking) => {
                 const canConfirm = ["held", "pending"].includes(booking.status);
                 const canCancel = ["held", "pending", "confirmed"].includes(booking.status);
@@ -317,10 +343,10 @@ export default function RoleDashboard({ currentUser }) {
 
         {role === "mechanic" && (
           <>
-            <div id="overview" className="mt-6 grid scroll-mt-8 gap-4 sm:grid-cols-3">
+            <div id="overview" hidden={activeSection !== "overview"} className="mt-6 grid scroll-mt-8 gap-4 sm:grid-cols-3">
               {[["Awaiting Repair", bookings.filter((b) => b.status === "confirmed").length], ["In Repair", bookings.filter((b) => b.status === "in_repair").length], ["Ready for Pickup", bookings.filter((b) => b.status === "ready_for_pickup").length]].map(([label, value]) => <div key={label} className="rounded-xl bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-3xl font-black">{value}</p></div>)}
             </div>
-            <Panel id="repairs" title="Mechanic Repair Workspace" description="Work only on confirmed repairs. Start a repair, then enter the final cost when it is ready for customer pickup.">
+            <Panel id="repairs" activeSection={activeSection} title="Mechanic Repair Workspace" description="Work only on confirmed repairs. Start a repair, then enter the final cost when it is ready for customer pickup.">
               {bookings.filter((b) => ["confirmed", "in_repair", "ready_for_pickup"].includes(b.status)).length === 0 ? <Empty>No active repair jobs are assigned right now.</Empty> : <div className="space-y-4">{bookings.filter((b) => ["confirmed", "in_repair", "ready_for_pickup"].includes(b.status)).map((booking) => <article key={booking.id} className="rounded-xl border border-slate-200 p-5">
                 <div className="flex flex-wrap justify-between gap-2"><div><p className="text-lg font-bold">{booking.service_slots?.service_types?.name || "Repair Service"}</p><p className="mt-1 text-sm text-slate-600">{booking.users?.full_name || "Customer"}</p></div><Status>{booking.status}</Status></div>
                 <div className="mt-4 grid gap-3 rounded-lg bg-slate-50 p-4 sm:grid-cols-2"><div><p className="text-xs font-bold uppercase text-slate-500">Appointment</p><p className="mt-1 text-sm font-semibold">{dateTime(booking.service_slots?.starts_at)}</p></div><div><p className="text-xs font-bold uppercase text-slate-500">Bike</p><p className="mt-1 text-sm font-semibold">{booking.bikes?.nickname || booking.bike_description || "Customer bike"}</p></div></div>
@@ -333,20 +359,35 @@ export default function RoleDashboard({ currentUser }) {
           </>
         )}
 
-        <Panel id="inventory" title="Inventory" description={role === "admin" ? "Review stock levels across the shop. Inventory administration remains restricted to administrators." : "Browse current product stock and availability. This section is view-only for your role."}>
+        <Panel id="inventory" activeSection={activeSection} title="Inventory">
           {inventory.length === 0 ? <Empty>No inventory products found.</Empty> : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[560px] text-left text-sm">
-                <thead><tr className="border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500"><th className="p-3">Product</th><th className="p-3">SKU</th><th className="p-3">Stock</th><th className="p-3">Availability</th></tr></thead>
-                <tbody>{inventory.map((product) => (
-                  <tr key={product.id} className="border-b border-slate-100 last:border-0">
-                    <td className="p-3 font-semibold text-slate-800">{product.name}</td>
-                    <td className="p-3 text-slate-500">{product.sku || "—"}</td>
-                    <td className="p-3 font-semibold tabular-nums">{product.stock_qty}</td>
-                    <td className="p-3">{product.stock_qty === 0 ? <span className="font-semibold text-red-600">Out of stock</span> : product.stock_qty <= 5 ? <span className="font-semibold text-amber-600">Low stock</span> : <span className="font-semibold text-emerald-700">Available</span>}</td>
-                  </tr>
-                ))}</tbody>
-              </table>
+            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+              {inventory.map((product) => (
+                <article key={product.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-0.5 hover:shadow-lg">
+                  <div className="flex h-48 items-center justify-center bg-slate-50 p-4">
+                    {product.image_url ? (
+                      <img src={product.image_url} alt={product.name} loading="lazy" className="h-full w-full object-contain" />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center rounded-xl border border-dashed border-slate-300 text-sm font-medium text-slate-400">No product image</div>
+                    )}
+                  </div>
+                  <div className="p-5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="truncate font-bold text-slate-900">{product.name}</h3>
+                        <p className="mt-1 text-xs text-slate-500">{product.sku || "No SKU"}{product.kind ? ` · ${String(product.kind).replaceAll("_", " ")}` : ""}</p>
+                      </div>
+                      <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${product.stock_qty === 0 ? "bg-red-50 text-red-700" : product.stock_qty <= 5 ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}>
+                        {product.stock_qty === 0 ? "Out of stock" : product.stock_qty <= 5 ? "Low stock" : "Available"}
+                      </span>
+                    </div>
+                    <div className="mt-5 flex items-end justify-between border-t border-slate-100 pt-4">
+                      <div><p className="text-xs text-slate-500">Available stock</p><p className="mt-1 text-2xl font-black tabular-nums text-slate-900">{product.stock_qty}</p></div>
+                      <p className="text-sm font-bold text-slate-700">{money(product.price_centavos)}</p>
+                    </div>
+                  </div>
+                </article>
+              ))}
             </div>
           )}
         </Panel>
