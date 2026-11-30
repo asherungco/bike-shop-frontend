@@ -26,6 +26,7 @@ import {
   LogOut,
 } from "lucide-react";
 import { apiRequest } from "./services/api.js";
+import RoleDashboard from "./RoleDashboard.jsx";
 import { supabase } from "./supabase.js";
 
 const categoryIcons = {
@@ -413,7 +414,7 @@ function App() {
               element={
                 currentUser &&
                 ["admin", "employee", "mechanic"].includes(currentUser.role)
-                  ? <StaffDashboard currentUser={currentUser} />
+                  ? <RoleDashboard currentUser={currentUser} />
                   : <Navigate to="/login" replace />
               }
             />
