@@ -195,7 +195,7 @@ export default function RoleDashboard({ currentUser, onProductChanged }) {
     }), "Category deleted.");
   }
 
-    async function deactivateProduct(product) {
+  async function deactivateProduct(product) {
     if (!window.confirm(`Deactivate "${product.name}"? It will be removed from the customer-facing shop but retained in inventory records.`)) return;
     await perform(`product-${product.id}`, () => apiRequest(`/products/${product.id}`, {
       method: "PATCH",
@@ -204,7 +204,7 @@ export default function RoleDashboard({ currentUser, onProductChanged }) {
     onProductChanged?.();
   }
 
-async function restockProduct(event) {
+  async function restockProduct(event) {
     event.preventDefault();
     const amount = Number(stockNewQty);
     const product = inventory.find((item) => String(item.id) === String(stockProductId));
