@@ -22,14 +22,14 @@ body {
 }
 [data-role-dashboard] { color-scheme: dark; color: var(--bike-text); }
 [data-role-dashboard] .bg-white,
-[data-role-dashboard] .bg-white\\/90 {
+[data-role-dashboard] .bg-white\/90 {
   background-color: var(--bike-surface) !important;
   color: var(--bike-text);
 }
 [data-role-dashboard] .bg-slate-50 { background-color: #0d1a2a !important; }
 [data-role-dashboard] .bg-slate-100 { background-color: #1a2a3e !important; }
 [data-role-dashboard] .border-slate-200,
-[data-role-dashboard] .border-slate-200\\/80 { border-color: var(--bike-border) !important; }
+[data-role-dashboard] .border-slate-200\/80 { border-color: var(--bike-border) !important; }
 [data-role-dashboard] .text-slate-900 { color: #f1f5f9 !important; }
 [data-role-dashboard] .text-slate-800 { color: #e2e8f0 !important; }
 [data-role-dashboard] .text-slate-700 { color: #cbd5e1 !important; }
