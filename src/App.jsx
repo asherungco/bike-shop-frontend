@@ -2980,7 +2980,7 @@ function MyRepairsPage() {
           <h1 className="mt-2 text-4xl font-black">My Repairs</h1>
           <p className="mt-2 text-slate-500">Follow your bike repair from booking to pickup.</p>
         </div>
-        <button onClick={loadRepairs} disabled={loading} className="rounded-full border border-slate-200 px-5 py-3 text-sm font-bold hover:bg-slate-50 disabled:opacity-50">
+        <button onClick={() => loadRepairs()} disabled={loading} className="rounded-full border border-slate-200 px-5 py-3 text-sm font-bold hover:bg-slate-50 disabled:opacity-50">
           {loading ? "Refreshing..." : "Refresh"}
         </button>
       </div>
