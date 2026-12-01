@@ -2735,6 +2735,8 @@ function PaymentResultPage({ onPaymentConfirmed, onPaymentUnlocked }) {
 
   useEffect(() => {
     let active = true;
+    let timeoutId = null;
+    let lastReconciliationAt = 0;
 
     if (!orderId) {
       return () => {
@@ -2742,33 +2744,73 @@ function PaymentResultPage({ onPaymentConfirmed, onPaymentUnlocked }) {
       };
     }
 
-    const requestId = window.setTimeout(() => {
-      setLoading(true);
+    async function checkPayment(reconcile = false) {
       setError("");
-      apiRequest(`/orders/${orderId}`)
-      .then((result) => {
+
+      if (reconcile) {
+        lastReconciliationAt = Date.now();
+        try {
+          // The backend retrieves Maya's authoritative status and queues
+          // verified reconciliation; the return URL is never proof of payment.
+          await apiRequest(`/payments/orders/${encodeURIComponent(orderId)}/status`);
+        } catch (reconcileError) {
+          console.warn("Maya return reconciliation is not available yet:", reconcileError);
+        }
+      }
+
+      try {
+        const result = await apiRequest(`/orders/${encodeURIComponent(orderId)}`);
         if (!active) return;
-        setOrder(result.data);
-        if (result.data?.status === "paid") {
+
+        const currentOrder = result.data;
+        setOrder(currentOrder);
+
+        if (currentOrder?.status === "paid") {
           localStorage.removeItem("bike_shop_checkout_key");
           onPaymentConfirmed([]);
           onPaymentUnlocked(false);
-        } else if (["cancelled", "expired"].includes(result.data?.status)) {
-          localStorage.removeItem("bike_shop_checkout_key");
-          onPaymentUnlocked(false);
+          setLoading(false);
+          return;
         }
-      })
-      .catch((err) => {
-        if (active) setError(err.message || "Unable to retrieve your order.");
-      })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-    }, 0);
+
+        if (["cancelled", "expired"].includes(currentOrder?.status)) {
+          localStorage.removeItem("bike_shop_checkout_key");
+
+          // Reload the server cart instead of clearing it. The API decides
+          // whether another active checkout still requires the cart lock.
+          const cartResult = await apiRequest("/cart");
+          if (!active) return;
+          onPaymentConfirmed(
+            (cartResult.data?.items || []).map((item) => ({
+              ...(item.product || {}),
+              id: item.product_id,
+              cart_item_id: item.id,
+              quantity: item.quantity,
+            }))
+          );
+          onPaymentUnlocked(Boolean(cartResult.data?.cart_locked));
+          setLoading(false);
+          return;
+        }
+
+        setLoading(false);
+        timeoutId = window.setTimeout(() => {
+          const shouldReconcile = Date.now() - lastReconciliationAt >= 15000;
+          checkPayment(shouldReconcile);
+        }, 3000);
+      } catch (err) {
+        if (!active) return;
+        setError(err.message || "Unable to retrieve your order.");
+        setLoading(false);
+      }
+    }
+
+    setLoading(true);
+    checkPayment(true);
 
     return () => {
       active = false;
-      window.clearTimeout(requestId);
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
     };
   }, [orderId, refreshCount, onPaymentConfirmed, onPaymentUnlocked]);
 
@@ -2813,17 +2855,19 @@ function PaymentResultPage({ onPaymentConfirmed, onPaymentUnlocked }) {
           <h1 className="text-3xl font-black">Payment Is Being Verified</h1>
           <p className="mt-3 text-slate-500">
             {mayaStatus === "success"
-              ? "Maya returned a successful payment response. We're waiting for the verified webhook confirmation."
+              ? "Maya returned a successful payment response. We're waiting for the backend to verify and confirm the payment."
               : "We're waiting for Maya to confirm the final payment result. Please do not pay again yet."}
           </p>
           <p className="mt-3 text-sm text-slate-400">Order: {order?.order_number || order?.id || orderId}</p>
-          <button onClick={() => setRefreshCount((value) => value + 1)} className="mt-7 rounded-full bg-green-700 px-8 py-3 font-bold text-white">Refresh Payment Status</button>
+          <button onClick={() => {
+            setLoading(true);
+            setRefreshCount((value) => value + 1);
+          }} className="mt-7 rounded-full bg-green-700 px-8 py-3 font-bold text-white">Refresh Payment Status</button>
         </>
       )}
     </main>
   );
 }
-
 
 function MyRepairsPage() {
   const [bookings, setBookings] = useState([]);
