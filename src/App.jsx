@@ -2459,7 +2459,7 @@ function CartPage({ cart, cartLoading, cartError, cartLocked, updateQuantity, re
 
 function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
   const navigate = useNavigate();
-  const [fulfillmentType, setFulfillmentType] = useState("store_pickup");
+  const [fulfillmentType, setFulfillmentType] = useState("delivery");
   const [shippingName, setShippingName] = useState(currentUser?.full_name || "");
   const [shippingPhone, setShippingPhone] = useState("");
   const [shippingAddress, setShippingAddress] = useState("");
@@ -2484,8 +2484,12 @@ function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
           (order) => order.expires_at && new Date(order.expires_at).getTime() > Date.now()
         );
         if (!pendingOrder) return;
+        if (pendingOrder.fulfillment_type !== "delivery") {
+          setError("An earlier Store Pickup checkout is still pending. To avoid charging or changing the wrong order, finish or let that checkout expire before starting a Delivery order. Your cart has not been cleared.");
+          return;
+        }
         setOrderId(pendingOrder.id);
-        setFulfillmentType(pendingOrder.fulfillment_type || "store_pickup");
+        setFulfillmentType("delivery");
         setShippingName(pendingOrder.shipping_name || currentUser?.full_name || "");
         setShippingPhone(pendingOrder.shipping_phone || "");
         setShippingAddress(pendingOrder.shipping_address || "");
@@ -2592,20 +2596,7 @@ function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
         <div className="space-y-6">
           <section className="rounded-2xl border border-slate-200 p-6">
             <h2 className="text-xl font-black">Delivery Method</h2>
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              <label className={`cursor-pointer rounded-xl border p-4 ${fulfillmentType === "store_pickup" ? "border-green-700 bg-green-50" : "border-slate-200"}`}>
-                <input
-                  type="radio"
-                  name="fulfillment"
-                  value="store_pickup"
-                  checked={fulfillmentType === "store_pickup"}
-                  disabled={Boolean(orderId)}
-                  onChange={() => setFulfillmentType("store_pickup")}
-                  className="mr-2 accent-green-700"
-                />
-                <span className="font-bold">Store Pickup</span>
-                <p className="mt-2 text-sm text-slate-500">Pick up your order at the shop.</p>
-              </label>
+            <div className="mt-5 grid gap-3">
               <label className={`cursor-pointer rounded-xl border p-4 ${fulfillmentType === "delivery" ? "border-green-700 bg-green-50" : "border-slate-200"}`}>
                 <input
                   type="radio"
@@ -2622,15 +2613,15 @@ function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
             </div>
           </section>
 
-          <section className="rounded-2xl border border-slate-200 p-6">
-            <h2 className="text-xl font-black">Pay With</h2>
-            <div className="mt-4 rounded-xl border border-green-700 bg-green-50 p-4">
-              <p className="font-bold text-green-900">Maya Checkout</p>
-              <p className="mt-1 text-sm text-green-800">
-                Continue to Maya's secure checkout page. Choose an available payment option there, such as Maya Wallet, GCash, QRPh, or a debit/credit card.
+          <section className="rounded-2xl border border-slate-700 bg-slate-900 p-6">
+            <h2 className="text-xl font-black">Payment Method</h2>
+            <div className="mt-4 rounded-xl border border-green-700 bg-slate-800 p-4">
+              <p className="font-bold text-green-400">Maya Checkout</p>
+              <p className="mt-1 text-sm text-slate-200">
+                Pay securely on Maya's hosted checkout page. There, select any payment channel available for this merchant, such as Maya Wallet, GCash, QRPh, or a debit/credit card.
               </p>
-              <p className="mt-2 text-xs text-green-800">
-                Available payment options depend on the payment channels enabled for this Maya merchant account.
+              <p className="mt-2 text-xs text-slate-400">
+                Payment channels are selected on Maya's page and depend on the merchant account settings. No payment is charged until you complete payment with Maya.
               </p>
             </div>
           </section>
