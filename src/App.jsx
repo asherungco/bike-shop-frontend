@@ -837,7 +837,6 @@ function MyOrdersPage() {
               </article>
             );
           })}
-        </div>
         {pagination.pages > 1 && (
           <div className="mt-6 flex items-center justify-between gap-3">
             <button
@@ -857,6 +856,7 @@ function MyOrdersPage() {
             </button>
           </div>
         )}
+        </div>
       )}
     </main>
   );
@@ -3090,7 +3090,6 @@ function MyRepairsPage() {
               )}
             </article>
           ))}
-        </div>
         {pagination.pages > 1 && (
           <div className="mt-6 flex items-center justify-between gap-3">
             <button
@@ -3110,6 +3109,7 @@ function MyRepairsPage() {
             </button>
           </div>
         )}
+        </div>
       )}
     </main>
   );
