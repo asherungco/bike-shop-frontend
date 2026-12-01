@@ -2735,6 +2735,9 @@ function PaymentResultPage({ onPaymentConfirmed, onPaymentUnlocked }) {
 
   useEffect(() => {
     let active = true;
+    let timer = null;
+    let checking = false;
+    let hasLoaded = false;
 
     if (!orderId) {
       return () => {
@@ -2742,33 +2745,59 @@ function PaymentResultPage({ onPaymentConfirmed, onPaymentUnlocked }) {
       };
     }
 
-    const requestId = window.setTimeout(() => {
-      setLoading(true);
-      setError("");
-      apiRequest(`/orders/${orderId}`)
-      .then((result) => {
+    async function checkPayment() {
+      if (!active || checking) return;
+      checking = true;
+
+      if (!hasLoaded) setLoading(true);
+      try {
+        let result = await apiRequest(`/orders/${orderId}`);
         if (!active) return;
+
+        // A redirect is not proof of payment. Ask the backend to retrieve
+        // the transaction directly from Maya; the backend queues final results
+        // through the same verified webhook processor.
+        if (result.data?.status === "pending_payment") {
+          try {
+            await apiRequest(`/payments/orders/${orderId}/status`);
+          } catch (verificationError) {
+            // A temporary Maya/API issue should leave the order pending and
+            // polling active rather than falsely showing payment failure.
+            console.warn("Maya status refresh is temporarily unavailable:", verificationError);
+          }
+
+          result = await apiRequest(`/orders/${orderId}`);
+          if (!active) return;
+        }
+
         setOrder(result.data);
+        setError("");
+
         if (result.data?.status === "paid") {
           localStorage.removeItem("bike_shop_checkout_key");
           onPaymentConfirmed([]);
           onPaymentUnlocked(false);
+          if (timer) window.clearInterval(timer);
         } else if (["cancelled", "expired"].includes(result.data?.status)) {
           localStorage.removeItem("bike_shop_checkout_key");
           onPaymentUnlocked(false);
+          if (timer) window.clearInterval(timer);
         }
-      })
-      .catch((err) => {
+      } catch (err) {
         if (active) setError(err.message || "Unable to retrieve your order.");
-      })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-    }, 0);
+      } finally {
+        hasLoaded = true;
+        if (active) setLoading(false);
+        checking = false;
+      }
+    }
+
+    void checkPayment();
+    timer = window.setInterval(() => void checkPayment(), 5000);
 
     return () => {
       active = false;
-      window.clearTimeout(requestId);
+      if (timer) window.clearInterval(timer);
     };
   }, [orderId, refreshCount, onPaymentConfirmed, onPaymentUnlocked]);
 
@@ -2813,11 +2842,12 @@ function PaymentResultPage({ onPaymentConfirmed, onPaymentUnlocked }) {
           <h1 className="text-3xl font-black">Payment Is Being Verified</h1>
           <p className="mt-3 text-slate-500">
             {mayaStatus === "success"
-              ? "Maya returned a successful payment response. We're waiting for the verified webhook confirmation."
-              : "We're waiting for Maya to confirm the final payment result. Please do not pay again yet."}
+              ? "Maya returned you to the shop. We're checking the transaction directly with Maya and waiting for verified confirmation."
+              : "We're checking Maya for the final payment result. Please do not pay again yet."}
           </p>
           <p className="mt-3 text-sm text-slate-400">Order: {order?.order_number || order?.id || orderId}</p>
-          <button onClick={() => setRefreshCount((value) => value + 1)} className="mt-7 rounded-full bg-green-700 px-8 py-3 font-bold text-white">Refresh Payment Status</button>
+          <p className="mt-2 text-xs text-slate-400">This page checks automatically every 5 seconds.</p>
+          <button onClick={() => setRefreshCount((value) => value + 1)} className="mt-7 rounded-full bg-green-700 px-8 py-3 font-bold text-white">Check Now</button>
         </>
       )}
     </main>
