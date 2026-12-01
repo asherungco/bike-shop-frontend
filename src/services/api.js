@@ -1,5 +1,5 @@
 
-const API_BASE_URL = "https://bike-shop-backend-f5cx.onrender.com/api";
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "https://bike-shop-backend-f5cx.onrender.com/api").replace(/\/$/, "");
 
 export async function apiRequest(endpoint, options = {}) {
   const url = `${API_BASE_URL}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
