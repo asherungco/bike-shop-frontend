@@ -62,6 +62,7 @@ function AIBikeAssistant() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [recommendations, setRecommendations] = useState([]);
+  const [recommendationSource, setRecommendationSource] = useState("");
   const [message, setMessage] = useState("");
 
   async function getRecommendations(event) {
@@ -92,6 +93,7 @@ function AIBikeAssistant() {
       });
 
       const items = result.data?.recommendations || [];
+      setRecommendationSource(result.data?.recommendation_source || "");
       setRecommendations(items);
       setMessage(
         items.length
@@ -99,6 +101,7 @@ function AIBikeAssistant() {
           : "We couldn't find products matching those preferences. Try adjusting your budget or requirements."
       );
     } catch (err) {
+      setRecommendationSource("");
       setError(err.message || "Unable to get recommendations. Please try again.");
     } finally {
       setLoading(false);
@@ -197,6 +200,16 @@ function AIBikeAssistant() {
             {message && (
               <p className="text-sm font-semibold text-slate-700">
                 {message}
+              </p>
+            )}
+
+            {recommendationSource && (
+              <p className="text-xs text-slate-500" role="status">
+                {recommendationSource === "gemini"
+                  ? "AI-powered recommendations by Gemini."
+                  : recommendationSource === "local_fallback"
+                    ? "Smart inventory matching is active because the AI service is temporarily unavailable."
+                    : "Recommendations are matched against available inventory."}
               </p>
             )}
 
@@ -778,7 +791,7 @@ function MyOrdersPage() {
                 {["completed", "cancelled", "expired"].includes(order.status) && (
                   <div className="mt-4 border-t pt-4">
                     <button onClick={() => deleteOrderFromHistory(order)} disabled={deleting === order.id} className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-700 disabled:opacity-50">
-                      {deleting === order.id ? "Removing..." : "Delete from My Orders"}
+                      {deleting === order.id ? "Removing..." : "Remove from Order History"}
                     </button>
                   </div>
                 )}
@@ -2541,7 +2554,7 @@ function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
         setIdempotencyKey(newKey);
         setOrderId("");
         onCheckoutStarted(false);
-        setError("Your previous checkout expired. Your cart is still saved. Click Proceed to Maya Checkout to create a new order.");
+        setError("Your previous checkout expired. Your cart is still saved. Click Continue to Secure Payment to create a new order.");
       } else {
         setError(message);
       }
@@ -2578,7 +2591,7 @@ function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
       <form onSubmit={handleCheckout} className="mt-8 grid gap-8 lg:grid-cols-[1fr_380px]">
         <div className="space-y-6">
           <section className="rounded-2xl border border-slate-200 p-6">
-            <h2 className="text-xl font-black">Fulfillment Method</h2>
+            <h2 className="text-xl font-black">Delivery Method</h2>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               <label className={`cursor-pointer rounded-xl border p-4 ${fulfillmentType === "store_pickup" ? "border-green-700 bg-green-50" : "border-slate-200"}`}>
                 <input
@@ -2606,6 +2619,19 @@ function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
                 <span className="font-bold">Delivery</span>
                 <p className="mt-2 text-sm text-slate-500">Have your order delivered to your address.</p>
               </label>
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-slate-200 p-6">
+            <h2 className="text-xl font-black">Pay With</h2>
+            <div className="mt-4 rounded-xl border border-green-700 bg-green-50 p-4">
+              <p className="font-bold text-green-900">Maya Checkout</p>
+              <p className="mt-1 text-sm text-green-800">
+                Continue to Maya's secure checkout page. Choose an available payment option there, such as Maya Wallet, GCash, QRPh, or a debit/credit card.
+              </p>
+              <p className="mt-2 text-xs text-green-800">
+                Available payment options depend on the payment channels enabled for this Maya merchant account.
+              </p>
             </div>
           </section>
 
@@ -2709,7 +2735,7 @@ function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
             disabled={loading || (!orderId && cart.length === 0)}
             className="mt-6 w-full rounded-full bg-green-700 px-6 py-4 font-bold text-white transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {loading ? "Connecting to Maya..." : orderId ? "Retry Maya Checkout" : "Proceed to Maya Checkout"}
+            {loading ? "Connecting to Maya..." : orderId ? "Retry Secure Payment" : "Continue to Secure Payment"}
           </button>
           <p className="mt-3 text-center text-xs text-slate-400">
             Your order is reserved for 30 minutes while payment is pending.
