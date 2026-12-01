@@ -41,6 +41,7 @@ export default function RoleDashboard({ currentUser, onProductChanged }) {
   const [costs, setCosts] = useState({});
   const [staffForm, setStaffForm] = useState({ full_name: "", email: "", password: "", role: "employee" });
   const [categories, setCategories] = useState([]);
+  const [newCategoryName, setNewCategoryName] = useState("");
   const [newProduct, setNewProduct] = useState({ sku: "", name: "", category_id: "", kind: "bike", price: "", stock_qty: "0", description: "", image_url: "" });
   const [productImageFile, setProductImageFile] = useState(null);
   const [stockProductId, setStockProductId] = useState("");
@@ -162,6 +163,36 @@ export default function RoleDashboard({ currentUser, onProductChanged }) {
     } finally {
       setAdminSaving(false);
     }
+  }
+
+  async function createCategory(event) {
+    event.preventDefault();
+    const name = newCategoryName.trim();
+    if (name.length < 2 || name.length > 80) {
+      window.alert("Category names must be between 2 and 80 characters.");
+      return;
+    }
+    try {
+      setAdminSaving(true);
+      await apiRequest("/categories", {
+        method: "POST",
+        body: JSON.stringify({ name }),
+      });
+      setNewCategoryName("");
+      window.alert("Category created.");
+      await loadDashboard();
+    } catch (err) {
+      window.alert(err.message || "Unable to create category.");
+    } finally {
+      setAdminSaving(false);
+    }
+  }
+
+  async function removeCategory(category) {
+    if (!window.confirm(`Delete the category "${category.name}"? Categories assigned to products cannot be deleted.`)) return;
+    await perform(`category-${category.id}`, () => apiRequest(`/categories/${category.id}`, {
+      method: "DELETE",
+    }), "Category deleted.");
   }
 
   async function restockProduct(event) {
@@ -461,6 +492,46 @@ export default function RoleDashboard({ currentUser, onProductChanged }) {
                 <input required type="number" min="1" step="1" value={stockNewQty} onChange={(e) => setStockNewQty(e.target.value)} placeholder="Quantity to add" className="w-full rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm" />
                 <button disabled={adminSaving || !inventory.length} className="rounded-lg bg-slate-900 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{adminSaving ? "Updating..." : "Add Stock"}</button>
               </form>
+              <section className="space-y-4 rounded-2xl border border-slate-700 bg-slate-900/80 p-5 text-slate-100 xl:col-span-2">
+                <div>
+                  <h3 className="text-lg font-black text-white">Category Management</h3>
+                  <p className="mt-1 text-sm text-slate-400">Create and manage the categories customers see in the shop.</p>
+                </div>
+                <form onSubmit={createCategory} className="flex flex-col gap-3 sm:flex-row">
+                  <input
+                    required
+                    minLength={2}
+                    maxLength={80}
+                    value={newCategoryName}
+                    onChange={(e) => setNewCategoryName(e.target.value)}
+                    placeholder="New category name"
+                    className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-3 text-sm text-white placeholder:text-slate-500"
+                  />
+                  <button disabled={adminSaving} className="rounded-lg bg-emerald-500 px-5 py-3 text-sm font-bold text-slate-950 disabled:opacity-50">
+                    {adminSaving ? "Saving..." : "Add Category"}
+                  </button>
+                </form>
+                {categories.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-slate-700 px-4 py-5 text-center text-sm text-slate-400">No categories yet. Add your first category above.</p>
+                ) : (
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {categories.map((category) => (
+                      <div key={category.id} className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-950/70 px-4 py-3">
+                        <span className="truncate text-sm font-semibold text-slate-100">{category.name}</span>
+                        <button
+                          type="button"
+                          disabled={busy === `category-${category.id}`}
+                          onClick={() => removeCategory(category)}
+                          className="shrink-0 rounded-lg border border-red-500/40 px-3 py-2 text-xs font-bold text-red-300 transition hover:bg-red-500/10 disabled:opacity-50"
+                        >
+                          {busy === `category-${category.id}` ? "Deleting..." : "Delete"}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <p className="text-xs text-slate-500">A category linked to any product is protected. Reassign those products before deleting it.</p>
+              </section>
             </div>
           )}
 
