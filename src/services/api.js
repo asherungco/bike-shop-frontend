@@ -8,6 +8,7 @@ export async function apiRequest(endpoint, options = {}) {
 
   const response = await fetch(url, {
     ...options,
+    cache: "no-store",
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
