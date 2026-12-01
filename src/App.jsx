@@ -670,13 +670,20 @@ function MyOrdersPage() {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState("");
   const [deleting, setDeleting] = useState("");
+  const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState("");
+  const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0 });
 
-  async function loadOrders() {
+  async function loadOrders(nextPage = page, nextStatus = statusFilter) {
     try {
       setLoading(true);
       setError("");
-      const response = await apiRequest("/orders?limit=100");
+      const query = new URLSearchParams({ page: String(nextPage), limit: "10" });
+      if (nextStatus) query.set("status", nextStatus);
+      const response = await apiRequest(`/orders?${query.toString()}`);
       setOrders(response.data || []);
+      setPagination(response.pagination || { page: nextPage, pages: 1, total: (response.data || []).length });
+      setPage(nextPage);
     } catch (err) {
       setError(err.message || "Unable to load your orders.");
     } finally {
@@ -735,6 +742,29 @@ function MyOrdersPage() {
       <h1 className="text-3xl font-black">My Orders</h1>
 
       {error && <p className="mt-5 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
+
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-slate-500">{pagination.total} order(s) in your history</p>
+        <select
+          value={statusFilter}
+          onChange={(event) => {
+            const nextStatus = event.target.value;
+            setStatusFilter(nextStatus);
+            loadOrders(1, nextStatus);
+          }}
+          className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold"
+          aria-label="Filter orders by status"
+        >
+          <option value="">All order statuses</option>
+          <option value="pending_payment">Awaiting Payment</option>
+          <option value="paid">Paid</option>
+          <option value="processing">Processing</option>
+          <option value="ready">Ready</option>
+          <option value="completed">Completed</option>
+          <option value="cancelled">Cancelled</option>
+          <option value="expired">Expired</option>
+        </select>
+      </div>
 
       {orders.length === 0 ? (
         <p className="mt-10 rounded-xl border border-slate-200 p-8 text-center text-slate-500">You have no orders yet.</p>
@@ -808,6 +838,25 @@ function MyOrdersPage() {
             );
           })}
         </div>
+        {pagination.pages > 1 && (
+          <div className="mt-6 flex items-center justify-between gap-3">
+            <button
+              onClick={() => loadOrders(page - 1)}
+              disabled={page <= 1 || loading}
+              className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold disabled:opacity-40"
+            >
+              Previous
+            </button>
+            <span className="text-sm font-semibold text-slate-500">Page {page} of {pagination.pages}</span>
+            <button
+              onClick={() => loadOrders(page + 1)}
+              disabled={page >= pagination.pages || loading}
+              className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        )}
       )}
     </main>
   );
@@ -2861,13 +2910,20 @@ function MyRepairsPage() {
   const [error, setError] = useState("");
   const [updating, setUpdating] = useState("");
   const [deleting, setDeleting] = useState("");
+  const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState("");
+  const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0 });
 
-  async function loadRepairs() {
+  async function loadRepairs(nextPage = page, nextStatus = statusFilter) {
     try {
       setLoading(true);
       setError("");
-      const result = await apiRequest("/bookings?limit=100");
+      const query = new URLSearchParams({ page: String(nextPage), limit: "10" });
+      if (nextStatus) query.set("status", nextStatus);
+      const result = await apiRequest(`/bookings?${query.toString()}`);
       setBookings(result.data || []);
+      setPagination(result.pagination || { page: nextPage, pages: 1, total: (result.data || []).length });
+      setPage(nextPage);
     } catch (err) {
       setError(err.message || "Unable to load your repair bookings.");
     } finally {
@@ -2927,6 +2983,30 @@ function MyRepairsPage() {
         <button onClick={loadRepairs} disabled={loading} className="rounded-full border border-slate-200 px-5 py-3 text-sm font-bold hover:bg-slate-50 disabled:opacity-50">
           {loading ? "Refreshing..." : "Refresh"}
         </button>
+      </div>
+
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-slate-500">{pagination.total} repair booking(s) in your history</p>
+        <select
+          value={statusFilter}
+          onChange={(event) => {
+            const nextStatus = event.target.value;
+            setStatusFilter(nextStatus);
+            loadRepairs(1, nextStatus);
+          }}
+          className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold"
+          aria-label="Filter repair bookings by status"
+        >
+          <option value="">All repair statuses</option>
+          <option value="held">Held</option>
+          <option value="pending">Pending</option>
+          <option value="confirmed">Confirmed</option>
+          <option value="in_repair">In Repair</option>
+          <option value="ready_for_pickup">Ready for Pickup</option>
+          <option value="completed">Completed</option>
+          <option value="cancelled">Cancelled</option>
+          <option value="expired">Expired</option>
+        </select>
       </div>
 
       {loading ? (
@@ -3011,6 +3091,25 @@ function MyRepairsPage() {
             </article>
           ))}
         </div>
+        {pagination.pages > 1 && (
+          <div className="mt-6 flex items-center justify-between gap-3">
+            <button
+              onClick={() => loadRepairs(page - 1)}
+              disabled={page <= 1 || loading}
+              className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold disabled:opacity-40"
+            >
+              Previous
+            </button>
+            <span className="text-sm font-semibold text-slate-500">Page {page} of {pagination.pages}</span>
+            <button
+              onClick={() => loadRepairs(page + 1)}
+              disabled={page >= pagination.pages || loading}
+              className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        )}
       )}
     </main>
   );
