@@ -2597,7 +2597,7 @@ function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
           <section className="rounded-2xl border border-slate-200 p-6">
             <h2 className="text-xl font-black">Delivery Method</h2>
             <div className="mt-5 grid gap-3">
-              <label className={`cursor-pointer rounded-xl border p-4 ${fulfillmentType === "delivery" ? "border-green-700 bg-green-50" : "border-slate-200"}`}>
+              <label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 text-left transition-colors ${fulfillmentType === "delivery" ? "border-emerald-400 bg-[#123b32] text-white shadow-[0_0_0_1px_rgba(52,211,153,0.18)]" : "border-slate-600 bg-slate-800 text-slate-100"}`}>
                 <input
                   type="radio"
                   name="fulfillment"
@@ -2605,25 +2605,34 @@ function CheckoutPage({ cart, currentUser, onCheckoutStarted }) {
                   checked={fulfillmentType === "delivery"}
                   disabled={Boolean(orderId)}
                   onChange={() => setFulfillmentType("delivery")}
-                  className="mr-2 accent-green-700"
+                  className="mt-1 h-4 w-4 shrink-0 accent-emerald-400"
                 />
-                <span className="font-bold">Delivery</span>
-                <p className="mt-2 text-sm text-slate-500">Have your order delivered to your address.</p>
+                <span className="min-w-0">
+                  <span className="block font-bold text-white">Delivery</span>
+                  <span className="mt-2 block text-sm leading-relaxed text-emerald-100">Have your order delivered to your address.</span>
+                </span>
               </label>
             </div>
           </section>
 
-          <section className="rounded-2xl border border-slate-700 bg-slate-900 p-6">
-            <h2 className="text-xl font-black">Payment Method</h2>
-            <div className="mt-4 rounded-xl border border-green-700 bg-slate-800 p-4">
-              <p className="font-bold text-green-400">Maya Checkout</p>
-              <p className="mt-1 text-sm text-slate-200">
-                Pay securely on Maya's hosted checkout page. There, select any payment channel available for this merchant, such as Maya Wallet, GCash, QRPh, or a debit/credit card.
-              </p>
-              <p className="mt-2 text-xs text-slate-400">
-                Payment channels are selected on Maya's page and depend on the merchant account settings. No payment is charged until you complete payment with Maya.
-              </p>
-            </div>
+          <section className="rounded-2xl border border-slate-700 bg-slate-900 p-6 text-white">
+            <h2 className="text-xl font-black text-white">Payment Method</h2>
+            <label className="mt-4 flex cursor-default items-center gap-4 rounded-xl border-2 border-emerald-400 bg-[#102a27] p-4 text-white shadow-[0_0_0_1px_rgba(52,211,153,0.12)]">
+              <input type="radio" name="payment-method" checked readOnly className="h-5 w-5 accent-emerald-400" aria-label="Maya Checkout selected" />
+              <span className="flex h-14 w-24 shrink-0 items-center justify-center rounded-lg bg-white px-3">
+                <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Maya_logo.svg" alt="Maya" className="max-h-9 w-full object-contain" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-base font-extrabold text-white">Maya Checkout</span>
+                <span className="mt-1 block text-xs leading-relaxed text-emerald-100">Secure payment · Continue to Maya</span>
+              </span>
+            </label>
+            <p className="mt-3 text-sm leading-relaxed text-slate-200">
+              After continuing, choose an available payment channel on Maya's secure page, such as Maya Wallet, GCash, QRPh, or debit/credit card.
+            </p>
+            <p className="mt-2 text-xs leading-relaxed text-slate-400">
+              Available channels depend on your merchant account settings. Payment is not completed until you finish on Maya.
+            </p>
           </section>
 
           {fulfillmentType === "delivery" && (
