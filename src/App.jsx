@@ -701,7 +701,7 @@ function MyOrdersPage() {
     try {
       setDeleting(order.id);
       await apiRequest(`/orders/${order.id}`, { method: "DELETE" });
-      await loadOrders();
+      await loadOrders(page > 1 && orders.length === 1 ? page - 1 : page);
     } catch (err) {
       setError(err.message || "Unable to remove this order.");
     } finally {
@@ -2960,7 +2960,7 @@ function MyRepairsPage() {
     try {
       setDeleting(booking.id);
       await apiRequest(`/bookings/${booking.id}`, { method: "DELETE" });
-      await loadRepairs();
+      await loadRepairs(page > 1 && bookings.length === 1 ? page - 1 : page);
     } catch (err) {
       setError(err.message || "Unable to remove this repair booking.");
     } finally {
