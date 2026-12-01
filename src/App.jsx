@@ -3090,82 +3090,82 @@ function ServicesPage({ currentUser }) {
   const selectedService = services.find((service) => String(service.id) === serviceId);
 
   return (
-    <main className="mx-auto min-h-[70vh] max-w-7xl px-6 py-14 lg:px-8">
+    <main className="min-h-[70vh] bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.12),_transparent_42%),linear-gradient(180deg,#081321_0%,#0b1727_100%)] px-4 py-12 text-slate-100 sm:px-6 sm:py-14 lg:px-8">
       <div className="text-center">
-        <p className="text-sm font-bold uppercase tracking-widest text-green-700">More than just a bike shop</p>
-        <h1 className="mt-2 text-4xl font-black">Bike Repair Services</h1>
-        <p className="mt-3 text-slate-500">Tell us what your bike needs and choose an available appointment.</p>
+        <p className="text-sm font-bold uppercase tracking-widest text-emerald-400">More than just a bike shop</p>
+        <h1 className="mt-2 text-4xl font-black tracking-tight text-slate-50 sm:text-5xl">Bike Repair Services</h1>
+        <p className="mt-3 text-slate-400">Tell us what your bike needs and choose an available appointment.</p>
       </div>
 
-      <div className="mx-auto mt-10 max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <h2 className="text-2xl font-black">Book a Repair</h2>
+      <div className="mx-auto mt-10 max-w-3xl rounded-3xl border border-slate-700/80 bg-slate-900/90 p-6 shadow-2xl shadow-black/20 sm:p-8">
+        <h2 className="text-2xl font-black text-slate-50">Book a Repair</h2>
         {!currentUser ? (
-          <div className="mt-5 rounded-xl bg-green-50 p-5 text-center">
-            <p className="font-semibold text-slate-700">Sign in or create a customer account to book a repair.</p>
+          <div className="mt-5 rounded-2xl border border-emerald-400/20 bg-emerald-400/10 p-5 text-center">
+            <p className="font-semibold text-slate-200">Sign in or create a customer account to book a repair.</p>
             <Link to="/login" className="mt-4 inline-flex rounded-full bg-green-700 px-6 py-3 font-bold text-white">Sign In / Register</Link>
           </div>
         ) : currentUser.role !== "customer" ? (
-          <p className="mt-5 rounded-xl bg-slate-50 p-5 text-slate-600">Repair appointments can only be submitted by customer accounts.</p>
+          <p className="mt-5 rounded-2xl border border-slate-700 bg-slate-800/70 p-5 text-slate-300">Repair appointments can only be submitted by customer accounts.</p>
         ) : (
           <form onSubmit={submitBooking} className="mt-6 space-y-5">
-            <label className="block text-sm font-semibold text-slate-700">
+            <label className="block text-sm font-semibold text-slate-200">
               Repair Service
-              <select value={serviceId} onChange={(event) => setServiceId(event.target.value)} required disabled={loadingServices || !services.length} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-green-700">
+              <select value={serviceId} onChange={(event) => setServiceId(event.target.value)} required disabled={loadingServices || !services.length} className="mt-2 w-full rounded-xl border border-slate-600 bg-slate-950/80 px-4 py-3 text-slate-100 outline-none focus:border-emerald-400">
                 {services.map((service) => <option key={service.id} value={service.id}>{service.name} — {formatPrice(service.price_centavos)} estimated</option>)}
               </select>
             </label>
 
-            <label className="block text-sm font-semibold text-slate-700">
+            <label className="block text-sm font-semibold text-slate-200">
               Preferred Date
-              <input type="date" value={appointmentDate} min={new Date().toISOString().slice(0, 10)} onChange={(event) => setAppointmentDate(event.target.value)} required className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-green-700" />
+              <input type="date" value={appointmentDate} min={new Date().toISOString().slice(0, 10)} onChange={(event) => setAppointmentDate(event.target.value)} required className="mt-2 w-full rounded-xl border border-slate-600 bg-slate-950/80 px-4 py-3 text-slate-100 outline-none focus:border-emerald-400" />
             </label>
 
-            <label className="block text-sm font-semibold text-slate-700">
+            <label className="block text-sm font-semibold text-slate-200">
               Available Appointment Time
-              <select value={selectedSlotId} onChange={(event) => setSelectedSlotId(event.target.value)} required disabled={loadingSlots || !slots.length} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-green-700">
+              <select value={selectedSlotId} onChange={(event) => setSelectedSlotId(event.target.value)} required disabled={loadingSlots || !slots.length} className="mt-2 w-full rounded-xl border border-slate-600 bg-slate-950/80 px-4 py-3 text-slate-100 outline-none focus:border-emerald-400">
                 <option value="">{loadingSlots ? "Loading times..." : slots.length ? "Select a time" : "No available times for this date"}</option>
                 {slots.map((slot) => <option key={slot.id} value={slot.id}>{new Date(slot.starts_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</option>)}
               </select>
               {!loadingSlots && !slots.length && <p className="mt-2 text-xs text-slate-500">Choose another date to see available appointments.</p>}
             </label>
 
-            <label className="block text-sm font-semibold text-slate-700">
+            <label className="block text-sm font-semibold text-slate-200">
               Bike Details
-              <input value={bikeDescription} onChange={(event) => setBikeDescription(event.target.value)} required minLength={3} maxLength={180} placeholder="Example: Mountain bike, 29-inch, Shimano hydraulic brakes" className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-700" />
+              <input value={bikeDescription} onChange={(event) => setBikeDescription(event.target.value)} required minLength={3} maxLength={180} placeholder="Example: Mountain bike, 29-inch, Shimano hydraulic brakes" className="mt-2 w-full rounded-xl border border-slate-600 bg-slate-950/80 px-4 py-3 font-normal text-slate-100 outline-none focus:border-emerald-400" />
             </label>
 
-            <label className="block text-sm font-semibold text-slate-700">
+            <label className="block text-sm font-semibold text-slate-200">
               Describe the Problem
-              <textarea value={problemDescription} onChange={(event) => setProblemDescription(event.target.value)} required minLength={10} maxLength={1000} rows={4} placeholder="Tell us what is wrong with your bike..." className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-green-700" />
+              <textarea value={problemDescription} onChange={(event) => setProblemDescription(event.target.value)} required minLength={10} maxLength={1000} rows={4} placeholder="Tell us what is wrong with your bike..." className="mt-2 w-full rounded-xl border border-slate-600 bg-slate-950/80 px-4 py-3 font-normal text-slate-100 outline-none focus:border-emerald-400" />
             </label>
 
-            {selectedService && <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Estimated service price: <strong>{formatPrice(selectedService.price_centavos)}</strong>. The mechanic will confirm the final repair cost after inspection.</p>}
-            {error && <p className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
-            {success && <p className="rounded-xl bg-green-50 p-4 text-sm text-green-700">{success}</p>}
+            {selectedService && <p className="rounded-xl border border-slate-700 bg-slate-800/80 p-4 text-sm text-slate-300">Estimated service price: <strong>{formatPrice(selectedService.price_centavos)}</strong>. The mechanic will confirm the final repair cost after inspection.</p>}
+            {error && <p className="rounded-xl border border-red-400/20 bg-red-500/10 p-4 text-sm text-red-300">{error}</p>}
+            {success && <p className="rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-4 text-sm text-emerald-300">{success}</p>}
 
-            <button type="submit" disabled={submitting || loadingSlots || !selectedSlotId || !bikeDescription.trim() || problemDescription.trim().length < 10} className="w-full rounded-full bg-green-700 px-6 py-4 font-bold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50">
+            <button type="submit" disabled={submitting || loadingSlots || !selectedSlotId || !bikeDescription.trim() || problemDescription.trim().length < 10} className="w-full rounded-full bg-emerald-500 px-6 py-4 font-bold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">
               {submitting ? "Submitting Booking..." : "Submit Repair Booking"}
             </button>
-            <p className="text-center text-xs text-slate-400">Your booking starts as Pending. You can track updates in My Repairs. Payment is collected at the shop when the repair is ready.</p>
+            <p className="text-center text-xs text-slate-500">Your booking starts as Pending. You can track updates in My Repairs. Payment is collected at the shop when the repair is ready.</p>
           </form>
         )}
       </div>
 
-      <div className="mt-12 grid gap-6 md:grid-cols-3">
-        <div className="rounded-2xl border border-slate-200 p-7">
-          <div className="inline-flex rounded-xl bg-green-100 p-4 text-green-700"><Wrench size={28} /></div>
-          <h2 className="mt-5 text-xl font-bold">Bike Maintenance</h2>
-          <p className="mt-2 text-sm leading-6 text-slate-500">Professional repair and maintenance services for your bicycle.</p>
+      <div className="mx-auto mt-12 grid max-w-7xl gap-5 md:grid-cols-3">
+        <div className="rounded-2xl border border-slate-700/80 bg-slate-900/80 p-7 shadow-lg shadow-black/10">
+          <div className="inline-flex rounded-xl bg-emerald-400/10 p-4 text-emerald-400"><Wrench size={28} /></div>
+          <h2 className="mt-5 text-xl font-bold text-slate-100">Bike Maintenance</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-400">Professional repair and maintenance services for your bicycle.</p>
         </div>
-        <div className="rounded-2xl border border-slate-200 p-7">
-          <div className="inline-flex rounded-xl bg-green-100 p-4 text-green-700"><ShieldCheck size={28} /></div>
-          <h2 className="mt-5 text-xl font-bold">Trusted Products</h2>
-          <p className="mt-2 text-sm leading-6 text-slate-500">Find the parts and accessories you need for your next ride.</p>
+        <div className="rounded-2xl border border-slate-700/80 bg-slate-900/80 p-7 shadow-lg shadow-black/10">
+          <div className="inline-flex rounded-xl bg-emerald-400/10 p-4 text-emerald-400"><ShieldCheck size={28} /></div>
+          <h2 className="mt-5 text-xl font-bold text-slate-100">Trusted Products</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-400">Find the parts and accessories you need for your next ride.</p>
         </div>
-        <div className="rounded-2xl border border-slate-200 p-7">
-          <div className="inline-flex rounded-xl bg-green-100 p-4 text-green-700"><Truck size={28} /></div>
-          <h2 className="mt-5 text-xl font-bold">Easy Pickup</h2>
-          <p className="mt-2 text-sm leading-6 text-slate-500">Book a repair and pick up your bike when the work is complete.</p>
+        <div className="rounded-2xl border border-slate-700/80 bg-slate-900/80 p-7 shadow-lg shadow-black/10">
+          <div className="inline-flex rounded-xl bg-emerald-400/10 p-4 text-emerald-400"><Truck size={28} /></div>
+          <h2 className="mt-5 text-xl font-bold text-slate-100">Easy Pickup</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-400">Book a repair and pick up your bike when the work is complete.</p>
         </div>
       </div>
     </main>
