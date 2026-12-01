@@ -233,6 +233,14 @@ export default function RoleDashboard({ currentUser, onProductChanged }) {
     }), "Order status updated.");
   }
 
+  async function removeOrderFromList(order) {
+    if (!["completed", "cancelled", "expired"].includes(order.status)) return;
+    if (!window.confirm("Remove this finished order from the active Customer Orders list? The order and payment records will be retained.")) return;
+    await perform(`archive-order-${order.id}`, () => apiRequest(`/operations/orders/${order.id}`, {
+      method: "DELETE",
+    }), "Order removed from the active Customer Orders list.");
+  }
+
   async function updateBooking(bookingId, status, finalCostPesos) {
     const body = { status };
     if (status === "ready_for_pickup") {
@@ -360,7 +368,13 @@ export default function RoleDashboard({ currentUser, onProductChanged }) {
                 const label = next === "processing" ? "Start Processing" : next === "ready" ? "Mark Ready" : next === "completed" ? "Complete Order" : "";
                 return <article key={order.id} className="rounded-xl border border-slate-200 p-4">
                   <div className="flex flex-wrap justify-between gap-2"><div><p className="font-bold">Order #{String(order.id).slice(0, 8).toUpperCase()}</p><p className="text-sm text-slate-500">{order.users?.full_name || "Customer"} · {dateTime(order.created_at)}</p></div><Status>{order.status}</Status></div>
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-3"><strong>{money(order.total_centavos)}</strong>{next && <button disabled={busy === order.id} onClick={() => updateOrder(order.id, next)} className="rounded-lg bg-green-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{label}</button>}</div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+                    <strong>{money(order.total_centavos)}</strong>
+                    <div className="flex flex-wrap gap-2">
+                      {next && <button disabled={busy === order.id} onClick={() => updateOrder(order.id, next)} className="rounded-lg bg-green-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{label}</button>}
+                      {["completed", "cancelled", "expired"].includes(order.status) && <button type="button" disabled={busy === `archive-order-${order.id}`} onClick={() => removeOrderFromList(order)} className="rounded-lg border border-red-300 bg-red-50 px-4 py-2.5 text-sm font-bold text-red-700 transition hover:bg-red-100 disabled:opacity-50">{busy === `archive-order-${order.id}` ? "Removing..." : "Remove from list"}</button>}
+                    </div>
+                  </div>
                 </article>;
               })}</div>}
             </Panel>
@@ -431,7 +445,13 @@ export default function RoleDashboard({ currentUser, onProductChanged }) {
                 return <article key={order.id} className="rounded-xl border border-slate-200 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-bold">Order #{String(order.id).slice(0, 8).toUpperCase()}</p><p className="mt-1 text-sm text-slate-500">{order.users?.full_name || "Customer"} · {dateTime(order.created_at)}</p></div><Status>{order.status}</Status></div>
                   <div className="mt-3 space-y-1 text-sm">{(order.order_items || []).map((item) => <div key={item.id} className="flex justify-between gap-3"><span>{item.product_name} × {item.quantity}</span><span>{money(Number(item.unit_price_centavos) * Number(item.quantity))}</span></div>)}</div>
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-3"><strong>{money(order.total_centavos)}</strong>{next && <button disabled={busy === order.id} onClick={() => updateOrder(order.id, next)} className="rounded-lg bg-green-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{label}</button>}</div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+                    <strong>{money(order.total_centavos)}</strong>
+                    <div className="flex flex-wrap gap-2">
+                      {next && <button disabled={busy === order.id} onClick={() => updateOrder(order.id, next)} className="rounded-lg bg-green-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{label}</button>}
+                      {["completed", "cancelled", "expired"].includes(order.status) && <button type="button" disabled={busy === `archive-order-${order.id}`} onClick={() => removeOrderFromList(order)} className="rounded-lg border border-red-300 bg-red-50 px-4 py-2.5 text-sm font-bold text-red-700 transition hover:bg-red-100 disabled:opacity-50">{busy === `archive-order-${order.id}` ? "Removing..." : "Remove from list"}</button>}
+                    </div>
+                  </div>
                 </article>;
               })}</div>}
             </Panel>
