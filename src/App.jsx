@@ -262,9 +262,9 @@ function AIBikeAssistant() {
 
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="ml-auto flex items-center gap-2 rounded-full bg-green-700 px-5 py-4 font-bold text-white shadow-xl transition hover:bg-green-800"
+        className="ml-auto flex items-center gap-1.5 rounded-full bg-green-700 px-3 py-2.5 text-sm font-bold text-white shadow-xl transition hover:bg-green-800 sm:gap-2 sm:px-5 sm:py-4 sm:text-base"
       >
-        <span className="text-xl">✦</span>
+        <span className="text-base sm:text-xl">✦</span>
         <span>AI Bike Assistant</span>
       </button>
     </div>
