@@ -531,7 +531,7 @@ function App() {
           <div className="flex min-h-[60vh] flex-col items-center justify-center">
             <Bike size={42} className="animate-pulse text-green-700" />
             <p className="mt-4 font-semibold text-slate-600">
-              Loading Bike Shop...
+              Loading VeloForge...
             </p>
           </div>
         ) : error ? (
@@ -1604,8 +1604,8 @@ async function handleGoogleLogin() {
 
           <p className="mt-2 text-sm text-slate-500">
             {isRegistering
-              ? "Join Bike Shop and find your perfect ride."
-              : "Sign in to continue to Bike Shop."}
+              ? "Join VeloForge and find your perfect ride."
+              : "Sign in to continue to VeloForge."}
           </p>
         </div>
 
@@ -1763,7 +1763,7 @@ const navLinks = [
             </div>
             <div>
               <span className="text-xl font-black tracking-tight">
-                BIKE<span className="text-green-700">SHOP</span>
+                VELO<span className="text-green-700">FORGE</span>
               </span>
               <p className="text-[10px] font-medium tracking-[3px] text-slate-400">
                 RIDE YOUR WAY
@@ -3273,7 +3273,7 @@ function Footer() {
           </p>
         </div>
         <div className="text-sm text-slate-400">
-          <p>© {new Date().getFullYear()} Bike Shop. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} VeloForge. All rights reserved.</p>
           <p className="mt-2">Ride your way.</p>
         </div>
       </div>
