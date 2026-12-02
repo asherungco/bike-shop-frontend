@@ -2281,7 +2281,7 @@ function ProductPage({ products, addToCart, currentUser }) {
           </p>
 
           <p className="mt-6 leading-7 text-slate-600">
-            {product.description || "Quality product from Bike Shop."}
+            {product.description || "Quality product from VeloForge."}
           </p>
 
           <div className="mt-6 rounded-xl bg-slate-50 p-4">
