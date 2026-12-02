@@ -313,8 +313,8 @@ export default function RoleDashboard({ currentUser, onProductChanged }) {
       <div className="mx-auto max-w-[1500px] lg:grid lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-7">
         <aside className="mb-4 rounded-[1.5rem] border border-emerald-400/20 bg-slate-950/95 p-4 text-white shadow-2xl shadow-black/25 sm:mb-6 sm:p-5 lg:sticky lg:top-6 lg:mb-0 lg:h-fit">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500 text-lg font-black text-slate-950">B</div>
-            <div><p className="font-extrabold tracking-wide">BIKE SHOP</p><p className="text-xs text-slate-400">Operations portal</p></div>
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500 text-lg font-black text-slate-950">V</div>
+            <div><p className="font-extrabold tracking-wide">VELOFORGE</p><p className="text-xs text-slate-400">Operations portal</p></div>
           </div>
           <div className="mt-7 border-t border-white/10 pt-5">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-400">Workspace</p>
@@ -343,7 +343,7 @@ export default function RoleDashboard({ currentUser, onProductChanged }) {
         <div className="min-w-0">
         <div className="flex flex-col items-stretch justify-between gap-4 rounded-[1.5rem] border border-emerald-400/20 bg-slate-900/95 p-4 shadow-2xl shadow-black/20 backdrop-blur sm:flex-row sm:items-center sm:p-6">
           <div>
-            <p className="text-xs font-black uppercase tracking-[0.2em] text-emerald-700">Bike Shop · Operations</p>
+            <p className="text-xs font-black uppercase tracking-[0.2em] text-emerald-700">VeloForge · Operations</p>
             <h1 className="mt-1 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">{title}</h1>
           </div>
           <button onClick={loadDashboard} className="min-h-11 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-700/15 transition hover:bg-emerald-800">Refresh Dashboard</button>
