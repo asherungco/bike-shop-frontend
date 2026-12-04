@@ -834,6 +834,7 @@ function StaffDashboard({ currentUser }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [updating, setUpdating] = useState("");
+  const [registeringMaya, setRegisteringMaya] = useState(false);
 
   const formatMoney = (centavos) =>
     new Intl.NumberFormat("en-PH", {
@@ -876,6 +877,21 @@ function StaffDashboard({ currentUser }) {
   useEffect(() => {
     loadDashboard();
   }, []);
+
+  async function registerMayaWebhooks() {
+    if (!window.confirm("Register the four Maya Checkout Sandbox webhook events now?")) return;
+    try {
+      setRegisteringMaya(true);
+      const result = await apiRequest("/payments/webhooks/register", { method: "POST" });
+      const registered = result.data?.registered || [];
+      const existing = result.data?.alreadyRegistered || [];
+      window.alert(`Maya webhooks are configured. Newly registered: ${registered.length}. Already registered: ${existing.length}.`);
+    } catch (err) {
+      window.alert(err.message || "Unable to register Maya webhooks.");
+    } finally {
+      setRegisteringMaya(false);
+    }
+  }
 
   async function updateOrderStatus(orderId, status) {
     const labels = {
@@ -1000,6 +1016,15 @@ function StaffDashboard({ currentUser }) {
 
           </div>
 
+          {currentUser.role === "admin" && (
+            <button
+              onClick={registerMayaWebhooks}
+              disabled={registeringMaya}
+              className="rounded-lg bg-blue-700 px-5 py-3 font-bold text-white disabled:opacity-50"
+            >
+              {registeringMaya ? "Registering Maya..." : "Register Maya Webhooks"}
+            </button>
+          )}
           <button
             onClick={loadDashboard}
             disabled={loading}
